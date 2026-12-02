@@ -161,13 +161,35 @@ let
     exec-sh-on-startup = ["${greeter.package}/bin/blxshell-greeter --layer; ${zwwmBin}/zwwmctl dispatch exit"]
   '';
 
-  greetdConfig = (pkgs.formats.toml { }).generate "greetd.toml" {
-    terminal.vt = greeter.vt;
-    default_session = {
-      user = "greeter";
-      command = "${session}";
-    };
-  };
+  # Starts a session the way the greeter would: Runix's wrapped session file,
+  # so it gets its session bus and audio.
+  autoLoginSession = pkgs.writeShellScript "blxshell-autologin-session" ''
+    export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+    export LIBSEAT_BACKEND=seatd
+    export XDG_SESSION_TYPE=wayland
+    export XDG_DATA_DIRS=/run/current-system/sessions/share:/run/current-system/sw/share
+    file=/run/current-system/sessions/share/wayland-sessions/${greeter.autoLogin.session}.desktop
+    command=$(${pkgs.gnused}/bin/sed -n 's/^Exec=//p' "$file" | head -n 1)
+    [ -n "$command" ] || { echo "blxshell: no session in $file" >&2; exit 1; }
+    eval "exec $command"
+  '';
+
+  greetdConfig = (pkgs.formats.toml { }).generate "greetd.toml" (
+    {
+      terminal.vt = greeter.vt;
+      default_session = {
+        user = "greeter";
+        command = "${session}";
+      };
+    }
+    # Once, at boot; logging out brings the login screen.
+    // lib.optionalAttrs (greeter.autoLogin.user != null) {
+      initial_session = {
+        inherit (greeter.autoLogin) user;
+        command = "${autoLoginSession}";
+      };
+    }
+  );
 
   # Same stack as Runix's /etc/pam.d/login; pam_elogind gives the greeter and
   # the sessions it starts their seat and XDG_RUNTIME_DIR.
@@ -304,6 +326,23 @@ in
         type = types.nullOr types.package;
         default = null;
         description = "zwwm to run the greeter in; null takes the system's (programs.zwwm).";
+      };
+
+      autoLogin = {
+        user = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "runix";
+          description = ''
+            Sign this user in at boot without the login screen, once: logging
+            out brings the login screen. For live systems and kiosks.
+          '';
+        };
+        session = mkOption {
+          type = types.str;
+          default = "blxshell";
+          description = "The session to start, by its wayland-sessions file name.";
+        };
       };
 
       vt = mkOption {

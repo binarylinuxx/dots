@@ -315,6 +315,15 @@ std::optional<Window> active_window() {
     }
     if (vw::zwwm::available()) {
       // zwwm's state bits: 1 mapped, 2 focused, 4 floating, 8 fullscreen.
+      // Its window list carries focus; the toplevel snapshot no longer does.
+      if (const auto& windows = zwwm_windows(); windows.is_array()) {
+        for (const auto& window : windows) {
+          const unsigned state = window.value("state", 0U);
+          if ((state & 2U) != 0)
+            return Window{window.value("app_id", ""), window.value("title", ""), (state & 8U) != 0};
+        }
+        return std::nullopt;
+      }
       for (const auto& toplevel : zwwm_toplevels()) {
         const unsigned state = toplevel.value("state", 0U);
         if ((state & 2U) != 0)

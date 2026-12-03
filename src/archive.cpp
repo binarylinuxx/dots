@@ -171,8 +171,9 @@ std::vector<Entry> parse(const std::string& tar) {
 }
 
 void octal_field(char* out, std::size_t size, std::uint64_t value) {
-  const std::string text = std::format("{:0{}o}", value, size - 1);
+  std::string text = std::format("{:o}", value);
   if (text.size() > size - 1) fail("value too large for tar");
+  text.insert(0, size - 1 - text.size(), '0');
   std::memcpy(out, text.data(), text.size());
 }
 

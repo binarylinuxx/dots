@@ -502,7 +502,8 @@ void reset(const Row& row) {
 
 std::string number_label(const Row& row, float value) {
   if (row.unit == "%") return std::format("{}%", std::lround(value * 100));
-  return std::format("{:.{}f}{}", value, row.decimals, row.unit);
+  // vformat: clang cannot check a dynamic precision with libstdc++ 16 in C++26.
+  return std::vformat("{:.{}f}{}", std::make_format_args(value, row.decimals, row.unit));
 }
 
 // --- Rows ----------------------------------------------------------------------

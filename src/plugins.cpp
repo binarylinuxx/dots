@@ -524,21 +524,73 @@ void NativeHost::log(std::string_view text) {
   if (const Process* process = find_running(id_)) plugins::log(*process, text);
 }
 
-// The ABI tag a library was built with, read from the file without loading
-// it: dlopen runs its static constructors, and a mismatched build's can
-// corrupt the shell's heap before blxshell_plugin_abi() is ever asked.
-std::string library_abi(const std::string& path) {
+// The tags a library was built with, read from the file without loading it:
+// dlopen runs its static constructors, and a mismatched build's can corrupt
+// the shell's heap before blxshell_plugin_abi() is ever asked.
+struct LibraryTags {
+  std::string abi;     // "blxshell-plugin-N/project/version/compiler"
+  std::string layout;  // "blxshell-layout-<hex>"; empty before it was added
+};
+
+LibraryTags library_tags(const std::string& path) {
   std::ifstream file(path, std::ios::binary);
   const std::string bytes{std::istreambuf_iterator<char>(file), {}};
-  constexpr std::string_view prefix = "blxshell-plugin-";
-  for (std::size_t at = bytes.find(prefix); at != std::string::npos; at = bytes.find(prefix, at + 1)) {
-    const std::size_t end = bytes.find('\0', at);
-    if (end == std::string::npos) break;
-    std::string tag = bytes.substr(at, end - at);
-    if (tag == BLXSHELL_PLUGIN_ABI) return tag;
-    // The macro's "blxshell-plugin-N/…", not some other mention.
-    if (tag.find('/') != std::string::npos && tag.size() < 256) return tag;
+  const auto find = [&](std::string_view prefix, auto accept) {
+    for (std::size_t at = bytes.find(prefix); at != std::string::npos; at = bytes.find(prefix, at + 1)) {
+      const std::size_t end = bytes.find('\0', at);
+      if (end == std::string::npos) break;
+      if (std::string tag = bytes.substr(at, end - at); accept(tag)) return tag;
+    }
+    return std::string();
+  };
+  LibraryTags tags;
+  // The macro's "blxshell-plugin-N/…", not some other mention.
+  tags.abi = find("blxshell-plugin-", [](const std::string& tag) {
+    return tag == BLXSHELL_PLUGIN_ABI || (tag.find('/') != std::string::npos && tag.size() < 256);
+  });
+  tags.layout = find("blxshell-layout-", [](const std::string& tag) { return tag.size() == 32; });
+  return tags;
+}
+
+struct AbiParts {
+  std::string plugin;    // "blxshell-plugin-N"
+  std::string project;
+  std::string version;
+  std::string compiler;  // "clang 21.1.8 (…)"
+};
+
+AbiParts abi_parts(std::string_view tag) {
+  AbiParts parts;
+  std::string* fields[] = {&parts.plugin, &parts.project, &parts.version};
+  for (std::string* field : fields) {
+    const std::size_t slash = tag.find('/');
+    *field = std::string(tag.substr(0, slash));
+    tag = slash == std::string_view::npos ? std::string_view() : tag.substr(slash + 1);
   }
+  parts.compiler = std::string(tag);
+  return parts;
+}
+
+std::string_view first_word(std::string_view text) { return text.substr(0, text.find(' ')); }
+
+// Why a library can't be loaded, or "" when it can. Forgiving where it is
+// safe: another blxshell version or compiler release loads as long as the
+// plugin ABI, the compiler family and vw's type layout all agree.
+std::string incompatibility(const LibraryTags& tags) {
+  if (tags.abi.empty()) return "its library doesn't end with BLXSHELL_PLUGIN(…)";
+  const std::string ours_layout(blxshell::layout_tag().data());
+  if (!tags.layout.empty() && tags.layout != ours_layout) return "its library was built against another vw";
+  if (tags.abi == BLXSHELL_PLUGIN_ABI) return {};
+  const AbiParts built = abi_parts(tags.abi);
+  const AbiParts ours = abi_parts(BLXSHELL_PLUGIN_ABI);
+  if (built.plugin != ours.plugin || built.project != ours.project)
+    return std::format("its library was built for {}, this is {}", built.plugin + "/" + built.project,
+                       ours.plugin + "/" + ours.project);
+  if (first_word(built.compiler) != first_word(ours.compiler))
+    return std::format("its library was built with {}, this blxshell with {}", first_word(built.compiler),
+                       first_word(ours.compiler));
+  // Without a layout tag the vw it was built against can't be told apart.
+  if (tags.layout.empty()) return std::format("its library was built for {}, this is {}", tags.abi, BLXSHELL_PLUGIN_ABI);
   return {};
 }
 
@@ -561,35 +613,28 @@ void load_native(Process& process) {
     return;
   }
   const std::string path = (process.manifest.directory / process.manifest.native).string();
-  // Built against another blxshell or compiler: its classes may not match
-  // ours. Checked in the file, so a mismatched library never runs.
-  if (const std::string built = library_abi(path); built != BLXSHELL_PLUGIN_ABI) {
-    reject_native(process, built.empty() ? std::string("its library doesn't end with BLXSHELL_PLUGIN(…)")
-                                         : std::format("its library was built for {}, this is {}", built, BLXSHELL_PLUGIN_ABI));
+  const LibraryTags tags = library_tags(path);
+  if (const std::string reason = incompatibility(tags); !reason.empty()) {
+    reject_native(process, reason);
     return;
   }
+  if (tags.abi != BLXSHELL_PLUGIN_ABI)
+    log(process, std::format("its library was built for {}; loading it, its plugin ABI and vw layout match", tags.abi));
   void* library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (library == nullptr) {
     reject_native(process, std::format("can't load {}: {}", process.manifest.native, dlerror()));
     return;
   }
-  using AbiFunction = const char* (*)();
   using LayoutFunction = unsigned long long (*)();
   using CreateFunction = blxshell::Plugin* (*)();
-  const auto abi = reinterpret_cast<AbiFunction>(dlsym(library, "blxshell_plugin_abi"));
   const auto layout = reinterpret_cast<LayoutFunction>(dlsym(library, "blxshell_plugin_layout"));
   const auto create = reinterpret_cast<CreateFunction>(dlsym(library, "blxshell_plugin_create"));
   // Once opened it stays mapped, as in ~Native: its constructors have run and
   // may have left pointers into it (atexit entries, vw statics).
-  if (abi == nullptr || layout == nullptr || create == nullptr) {
+  if (layout == nullptr || create == nullptr) {
     reject_native(process, "its library doesn't end with BLXSHELL_PLUGIN(…)");
     return;
   }
-  if (std::string_view(abi()) != BLXSHELL_PLUGIN_ABI) {
-    reject_native(process, std::format("its library was built for {}, this is {}", abi(), BLXSHELL_PLUGIN_ABI));
-    return;
-  }
-  // Same tag, other vw: its widgets and props would be read with our shapes.
   if (layout() != blxshell::layout()) {
     reject_native(process, "its library was built against another vw");
     return;
@@ -599,7 +644,14 @@ void load_native(Process& process) {
   try {
     native->plugin.reset(create());
   } catch (const std::exception& error) {
-    log(process, std::string("its library failed to start: ") + error.what());
+    reject_native(process, std::string("its library failed to start: ") + error.what());
+    return;
+  } catch (...) {
+    reject_native(process, "its library failed to start");
+    return;
+  }
+  if (!native->plugin) {
+    reject_native(process, "its library made no plugin");
     return;
   }
   native->host = std::make_unique<NativeHost>(process.manifest.id);
@@ -1132,7 +1184,10 @@ void start_native(Process& process) {
   try {
     process.native->plugin->start(*process.native->host);
   } catch (const std::exception& error) {
-    log(process, std::string("its library failed to start: ") + error.what());
+    reject_native(process, std::string("its library failed to start: ") + error.what());
+    process.native.reset();
+  } catch (...) {
+    reject_native(process, "its library failed to start");
     process.native.reset();
   }
 }

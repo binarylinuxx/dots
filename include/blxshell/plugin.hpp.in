@@ -23,13 +23,15 @@
 // the "native" permission: native code runs inside the shell with no limits,
 // so the official repository only takes it as source that CI builds.
 //
-// The library must be built against this blxshell build: the same project
-// (BLXSHELL_PLUGIN_PROJECT), version and compiler, and the same vw. blxshell
-// compares BLXSHELL_PLUGIN_ABI (read from the file, before loading it) and
-// then blxshell::layout(), and refuses anything else.
+// The library must match this blxshell where it counts: the same plugin ABI
+// (the N in BLXSHELL_PLUGIN_ABI), project and compiler family, and the same
+// shapes of vw's types (blxshell::layout()). A library from another blxshell
+// version or compiler release loads when those agree. Both tags are read
+// from the file, so a library that doesn't match never runs.
 
 #include <vw/ui.hpp>
 
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <string>
@@ -57,6 +59,17 @@ constexpr unsigned long long layout() {
         sizeof(vw::ShaderPass), sizeof(vw::Scene), sizeof(vw::Ui), alignof(vw::Ui)})
     hash = (hash ^ value) * 1099511628211ULL;
   return hash;
+}
+
+// layout() as "blxshell-layout-<16 hex digits>", kept in the library's data
+// so the shell can read it without loading the library.
+constexpr std::array<char, 33> layout_tag() {
+  std::array<char, 33> tag{};
+  constexpr std::string_view prefix = "blxshell-layout-";
+  for (std::size_t index = 0; index < prefix.size(); ++index) tag[index] = prefix[index];
+  const unsigned long long value = layout();
+  for (std::size_t index = 0; index < 16; ++index) tag[prefix.size() + index] = "0123456789abcdef"[(value >> (60 - 4 * index)) & 0xF];
+  return tag;
 }
 
 // What the shell offers a plugin. The same as Facet views get as state and
@@ -148,4 +161,6 @@ vw::Widget pill(vw::Ui& ui, vw::Color colour, vw::Input input, Content content, 
 #define BLXSHELL_PLUGIN(Type)                                                           \
   extern "C" const char* blxshell_plugin_abi() { return BLXSHELL_PLUGIN_ABI; }          \
   extern "C" unsigned long long blxshell_plugin_layout() { return blxshell::layout(); } \
+  extern "C" [[gnu::used]] const std::array<char, 33> blxshell_plugin_layout_tag =      \
+      blxshell::layout_tag();                                                           \
   extern "C" blxshell::Plugin* blxshell_plugin_create() { return new Type(); }

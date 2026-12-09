@@ -159,8 +159,15 @@ layout** in settings goes back to the classic arrangement.
 ## GTK and Qt apps
 
 **Settings → Theme → Apps** themes GTK and Qt apps in the shell's colours and
-follows every change. Qt needs `qt6ct`/`qt5ct`, GTK 3 looks best with
-`adw-gtk3`; on NixOS, `programs.blxshell.enable = true` installs both.
+follows every change, with themes blxshell owns: nothing else to install.
+
+- GTK 3 gets the `blxshell` theme (`~/.local/share/themes/blxshell`, GTK's own
+  Adwaita underneath); GTK 4 and libadwaita apps its user stylesheet.
+- Qt 6 apps get blxshell's platform theme (`QT_QPA_PLATFORMTHEME=blxshell`,
+  `lib/qt-6/plugins/platformthemes/libblxshell-qt.so`), which reads
+  `~/.config/blxshell/qt` and follows changes while apps run. The shell sets
+  both variables for what it starts; on NixOS, `programs.blxshell.enable`
+  sets them for the session. Qt 5 apps aren't themed.
 
 ## Themes and plugins
 

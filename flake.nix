@@ -24,8 +24,10 @@
             pname = "blxshell";
             # Facet's interpreter (vw::facet) runs plugins' views.
             facet = true;
-            # .blx packages are zstd tarballs (src/packages.cpp).
-            shellDeps = [ pkgs.zstd ];
+            # .blx packages are zstd tarballs (src/packages.cpp); qtbase for
+            # blxshell's own Qt platform theme (src/qt), a plugin, not an app.
+            shellDeps = [ pkgs.zstd pkgs.qt6.qtbase ];
+            dontWrapQtApps = true;
             # Only what the build reads, so editing the dotfiles in .config
             # doesn't rebuild the shell.
             src = nixpkgs.lib.fileset.toSource {
@@ -61,7 +63,7 @@
             VW_SOURCE_DIR = "/home/blx/vw";
             # inputsFrom carries packages, not environment variables.
             ZWAYLAND_ROOT = "${vw.inputs.zwwm}";
-            packages = with pkgs; [ cmake ninja zstd ];
+            packages = with pkgs; [ cmake ninja zstd qt6.qtbase ];
           };
         });
     };

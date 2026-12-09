@@ -1,5 +1,5 @@
-# programs.blxshell: the shell, its fonts, and what Settings → Theme → Apps
-# needs for GTK and Qt apps (qt5ct/qt6ct, adw-gtk3).
+# programs.blxshell: the shell, its fonts, and its own Qt platform theme for
+# Settings → Theme → Apps (the GTK theme it writes itself).
 self:
 { config, lib, pkgs, ... }:
 
@@ -25,8 +25,10 @@ in {
       fonts.packages = mkIf cfg.fonts [ self.packages.${system}.blxshell-custom-fonts ];
     }
     (mkIf cfg.appTheming {
-      qt = { enable = mkDefault true; platformTheme = mkDefault "qt5ct"; };
-      environment.systemPackages = [ pkgs.adw-gtk3 ];
+      environment.sessionVariables = {
+        QT_QPA_PLATFORMTHEME = mkDefault "blxshell";
+        QT_PLUGIN_PATH = [ "${cfg.package}/lib/qt-6/plugins" ];
+      };
     })
   ]);
 }

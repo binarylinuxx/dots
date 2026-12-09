@@ -38,6 +38,19 @@ fs::path config_home() {
   return value != nullptr && *value ? fs::path(value) : home() / ".config";
 }
 
+fs::path data_home() {
+  const char* value = std::getenv("XDG_DATA_HOME");
+  return value != nullptr && *value ? fs::path(value) : home() / ".local/share";
+}
+
+// The GTK theme blxshell owns, picked by name like any other.
+constexpr const char* theme_name = "blxshell";
+
+fs::path gtk_theme_dir() { return data_home() / "themes" / theme_name; }
+
+// What the Qt platform theme (src/qt/theme.cpp) reads.
+fs::path qt_dir() { return config_home() / "blxshell/qt"; }
+
 fs::path state_file() {
   const char* value = std::getenv("XDG_STATE_HOME");
   return (value != nullptr && *value ? fs::path(value) : home() / ".local/state") / "blxshell/apptheme.json";
@@ -78,18 +91,6 @@ bool on_path(const std::string& program) {
   return false;
 }
 
-bool gtk_theme_installed(const std::string& name) {
-  std::vector<fs::path> dirs{home() / ".themes", home() / ".local/share/themes"};
-  if (const char* data_home = std::getenv("XDG_DATA_HOME"); data_home != nullptr && *data_home)
-    dirs.emplace_back(fs::path(data_home) / "themes");
-  const char* list = std::getenv("XDG_DATA_DIRS");
-  std::stringstream stream(list != nullptr && *list ? list : "/usr/local/share:/usr/share");
-  for (std::string dir; std::getline(stream, dir, ':');)
-    if (!dir.empty()) dirs.emplace_back(fs::path(dir) / "themes");
-  std::error_code error;
-  return std::ranges::any_of(dirs, [&](const fs::path& dir) { return fs::is_directory(dir / name, error); });
-}
-
 json load_state() {
   if (const auto text = slurp(state_file())) {
     json state = json::parse(*text, nullptr, false);
@@ -107,6 +108,15 @@ void back_up(json& record, const fs::path& path) {
   const bool existed = fs::exists(path, error) && !fs::is_symlink(path, error);
   if (existed) fs::copy_file(path, path.string() + ".blxshell-backup", fs::copy_options::overwrite_existing, error);
   record[key] = existed;
+}
+
+void restore_one(json& record, const std::string& key) {
+  if (!record.contains(key)) return;
+  const fs::path path = key;
+  std::error_code error;
+  if (record[key].is_boolean() && record[key].get<bool>()) fs::rename(path.string() + ".blxshell-backup", path, error);
+  else remove_file(path);
+  record.erase(key);
 }
 
 void restore(json& record) {
@@ -307,10 +317,98 @@ window.dialog, messagedialog, .csd.dialog decoration { border-radius: 28px; }
 .card, frame > border { border-radius: 12px; box-shadow: none; }
 )";
 
-std::string gtk_css(const Colours& c, bool gtk4) {
-  return "/* Written by blxshell from its colours (Settings → Theme → GTK apps); changes are overwritten. */\n\n" +
-         gtk_colours(c) + shapes_common + (gtk4 ? shapes_gtk4 : shapes_gtk3);
+// GTK 3's built-in Adwaita draws in literal colours, not named ones: these
+// put the shell's on its widgets, focused or not.
+constexpr const char* widgets_gtk3 = R"(
+window, .background, dialog, window:backdrop, .background:backdrop { background-color: @window_bg_color; color: @window_fg_color; }
+.view, view, textview text, iconview, treeview.view, list, row, flowbox, .view:backdrop, textview text:backdrop,
+treeview.view:backdrop, list:backdrop { background-color: @view_bg_color; color: @view_fg_color; }
+.view:selected, .view:selected:focus, treeview.view:selected, iconview:selected, row:selected, flowboxchild:selected,
+.view:selected:backdrop, row:selected:backdrop, selection, text selection, entry selection, label selection {
+  background-color: @accent_bg_color; color: @accent_fg_color;
 }
+row:hover:not(:selected) { background-color: alpha(@view_fg_color, 0.06); }
+treeview.view header button, treeview.view header button:backdrop {
+  background: @view_bg_color; color: alpha(@view_fg_color, 0.7); border-color: @borders; box-shadow: none;
+}
+
+headerbar, .titlebar, headerbar:backdrop, .titlebar:backdrop, menubar {
+  background: @headerbar_bg_color; color: @headerbar_fg_color; border-color: transparent; box-shadow: none;
+}
+.sidebar, placessidebar, stacksidebar, .navigation-sidebar, .sidebar:backdrop, placessidebar:backdrop {
+  background-color: @sidebar_bg_color; color: @sidebar_fg_color; border-color: transparent;
+}
+
+button, button:backdrop {
+  background-image: none; background-color: alpha(@window_fg_color, 0.08); color: @window_fg_color;
+  border-color: transparent; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+}
+button:hover { background-color: alpha(@window_fg_color, 0.14); }
+button:active, button:checked, button:checked:backdrop { background-color: alpha(@window_fg_color, 0.22); }
+button:disabled, button:disabled:backdrop { background-color: alpha(@window_fg_color, 0.04); color: alpha(@window_fg_color, 0.38); }
+button.flat, button.flat:backdrop, headerbar button.flat, .titlebar button.titlebutton { background-color: transparent; }
+button.flat:hover, button.titlebutton:hover { background-color: alpha(@window_fg_color, 0.08); }
+button.suggested-action:hover { background-color: mix(@accent_bg_color, @accent_fg_color, 0.08); }
+button.destructive-action:hover { background-color: mix(@destructive_bg_color, @destructive_fg_color, 0.08); }
+
+entry, spinbutton:not(.vertical), entry:backdrop {
+  background-image: none; color: @view_fg_color; border-color: transparent; caret-color: @accent_bg_color;
+}
+entry:disabled { color: alpha(@view_fg_color, 0.38); }
+entry image { color: alpha(@view_fg_color, 0.7); }
+
+menu, .menu, .context-menu, popover, popover.background, menu:backdrop, popover:backdrop {
+  background-color: @popover_bg_color; color: @popover_fg_color; border-color: transparent;
+}
+menuitem:hover, menu menuitem:hover, popover modelbutton:hover { background-color: alpha(@popover_fg_color, 0.08); color: @popover_fg_color; }
+
+notebook > header, notebook > header:backdrop { background-color: @window_bg_color; border-color: @borders; }
+notebook > header tab { color: alpha(@window_fg_color, 0.7); }
+notebook > header tab:checked { color: @window_fg_color; box-shadow: inset 0 -3px @accent_bg_color; }
+notebook > stack:not(:only-child) { background-color: @view_bg_color; }
+
+scrollbar, scrollbar:backdrop { background-color: transparent; border-color: transparent; }
+scrollbar slider { background-color: alpha(@window_fg_color, 0.4); }
+scrollbar slider:hover { background-color: alpha(@window_fg_color, 0.55); }
+scrollbar slider:active { background-color: @accent_bg_color; }
+
+check, radio, check:backdrop, radio:backdrop {
+  background-image: none; background-color: transparent; border: 2px solid @m3_outline; color: @accent_fg_color; box-shadow: none;
+}
+check:checked, check:indeterminate, radio:checked, check:checked:backdrop, radio:checked:backdrop {
+  background-color: @accent_bg_color; border-color: @accent_bg_color;
+}
+
+scale trough, progressbar trough, levelbar trough { background-image: none; background-color: @m3_container_highest; border-color: transparent; }
+scale highlight, progressbar progress, levelbar block.filled { background-image: none; background-color: @accent_bg_color; border-color: transparent; }
+scale slider { background-image: none; background-color: @accent_bg_color; border-color: @accent_bg_color; box-shadow: none; }
+
+separator { background-color: @m3_outline_variant; }
+frame > border, .frame { border-color: @borders; }
+)";
+
+std::string gtk_css(const Colours& c) {
+  return "/* Written by blxshell from its colours (Settings → Theme → GTK apps); changes are overwritten. */\n\n" +
+         gtk_colours(c) + shapes_common + shapes_gtk4;
+}
+
+// The whole GTK 3 theme: GTK's own Adwaita underneath, then the shell's.
+std::string gtk3_theme(const Colours& c) {
+  return std::format("/* blxshell's GTK 3 theme, written from its colours (Settings → Theme → GTK apps); changes are "
+                     "overwritten. */\n\n@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained{}.css\");\n\n",
+                     dark() ? "-dark" : "") +
+         gtk_colours(c) + widgets_gtk3 + shapes_common + shapes_gtk3;
+}
+
+constexpr const char* index_theme = R"([Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=blxshell
+Comment=Written by blxshell from its colours
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=blxshell
+)";
 
 constexpr std::string_view import_begin = "/* blxshell: begin. Managed by blxshell (Settings → Theme → GTK apps). */";
 constexpr std::string_view import_end = "/* blxshell: end */";
@@ -366,17 +464,25 @@ void apply_gtk(const Colours& c, json& state) {
     gtk["applied"] = true;
   }
   bool changed = first;
-  for (const char* version : {"gtk-3.0", "gtk-4.0"}) {
-    const fs::path folder = config_home() / version;
-    changed |= put(folder / "blxshell.css", gtk_css(c, std::string_view(version) == "gtk-4.0"));
-    const fs::path main = folder / "gtk.css";
-    changed |= put(main, with_import(slurp(main).value_or(""), true));
+  // GTK 3: a theme of its own.
+  changed |= put(gtk_theme_dir() / "index.theme", index_theme);
+  changed |= put(gtk_theme_dir() / "gtk-3.0/gtk.css", gtk3_theme(c));
+  // Before the theme, GTK 3 was styled through its user stylesheet.
+  const fs::path gtk3_main = config_home() / "gtk-3.0/gtk.css";
+  if (const auto text = slurp(gtk3_main); text && text->find(import_begin) != std::string::npos) {
+    const std::string without = with_import(*text, false);
+    if (without.find_first_not_of(" \n\t") == std::string::npos) remove_file(gtk3_main);
+    else put(gtk3_main, without);
   }
-  std::string theme;
-  if (gtk_theme_installed("adw-gtk3")) theme = dark() && gtk_theme_installed("adw-gtk3-dark") ? "adw-gtk3-dark" : "adw-gtk3";
+  remove_file(config_home() / "gtk-3.0/blxshell.css");
+  // GTK 4 and libadwaita take no theme by name: their user stylesheet.
+  const fs::path folder = config_home() / "gtk-4.0";
+  changed |= put(folder / "blxshell.css", gtk_css(c));
+  const fs::path main = folder / "gtk.css";
+  changed |= put(main, with_import(slurp(main).value_or(""), true));
   const std::string scheme = dark() ? "prefer-dark" : "prefer-light";
-  const bool settings_differ = (!theme.empty() && gsettings_get("gtk-theme") != theme) || gsettings_get("color-scheme") != scheme;
-  if (changed || settings_differ) gsettings_apply(theme.empty() ? gsettings_get("gtk-theme") : theme, scheme);
+  const bool settings_differ = gsettings_get("gtk-theme") != theme_name || gsettings_get("color-scheme") != scheme;
+  if (changed || settings_differ) gsettings_apply(theme_name, scheme);
 }
 
 void undo_gtk(json& state) {
@@ -392,6 +498,8 @@ void undo_gtk(json& state) {
     }
     remove_file(folder / "blxshell.css");
   }
+  std::error_code error;
+  if (!fs::is_symlink(gtk_theme_dir(), error)) fs::remove_all(gtk_theme_dir(), error);
   gsettings_apply(gtk.value("theme", std::string()), gtk.value("scheme", std::string()));
   gtk = json::object();
 }
@@ -431,11 +539,6 @@ std::string qt_palette_line(const Colours& c, bool disabled, int count) {
   for (int index = 0; index < count && index < static_cast<int>(roles.size()); ++index)
     line += (index ? ", " : "") + roles[static_cast<std::size_t>(index)];
   return line;
-}
-
-std::string qt_colours(const Colours& c, int count) {
-  return std::format("[ColorScheme]\nactive_colors={0}\ndisabled_colors={1}\ninactive_colors={0}\n",
-                     qt_palette_line(c, false, count), qt_palette_line(c, true, count));
 }
 
 std::string qt_stylesheet(const Colours& c) {
@@ -590,14 +693,58 @@ std::string kde_colours(const std::string& text, const Colours& c) {
   return result;
 }
 
-// platform theme already. Qt 6's qt6ct also answers to "qt5ct".
-void qt_environment() {
-  const char* chosen = std::getenv("QT_QPA_PLATFORMTHEME");
-  if (chosen != nullptr && *chosen) return;
-  if (!on_path("qt6ct") && !on_path("qt5ct")) return;
-  ::setenv("QT_QPA_PLATFORMTHEME", "qt5ct", 1);
-  if (on_path("dbus-update-activation-environment"))
-    vw::spawn({"dbus-update-activation-environment", "--systemd", "QT_QPA_PLATFORMTHEME=qt5ct"});
+// Where blxshell's Qt platform theme is: the build tree's while developing,
+// else the installed one.
+std::optional<fs::path> qt_plugin_dir() {
+  std::error_code error;
+  for (const fs::path dir : {fs::path(BLXSHELL_BUILD_QT_PLUGIN_DIR), fs::path(BLXSHELL_QT_PLUGIN_DIR)})
+    if (fs::exists(dir / "platformthemes/libblxshell-qt.so", error)) return dir;
+  return std::nullopt;
+}
+
+// The platform themes blxshell takes over; any other the user chose stays.
+bool ours_to_set(const char* current) {
+  const std::string_view name = current != nullptr ? current : "";
+  return name.empty() || name == "qt5ct" || name == "qt6ct" || name == theme_name;
+}
+
+void publish(const std::vector<std::string>& assignments) {
+  if (!on_path("dbus-update-activation-environment")) return;
+  std::vector<std::string> command{"dbus-update-activation-environment", "--systemd"};
+  command.insert(command.end(), assignments.begin(), assignments.end());
+  vw::spawn(command);
+}
+
+// Apps started from here on, by the shell or through D-Bus and systemd.
+void qt_environment(bool on) {
+  const char* current = std::getenv("QT_QPA_PLATFORMTHEME");
+  if (!on) {
+    if (current != nullptr && current == std::string_view(theme_name)) {
+      ::unsetenv("QT_QPA_PLATFORMTHEME");
+      publish({"QT_QPA_PLATFORMTHEME="});
+    }
+    return;
+  }
+  const auto plugins = qt_plugin_dir();
+  if (!plugins || !ours_to_set(current)) return;
+  const char* path = std::getenv("QT_PLUGIN_PATH");
+  std::string search = path != nullptr ? path : "";
+  if ((":" + search + ":").find(":" + plugins->string() + ":") == std::string::npos)
+    search = plugins->string() + (search.empty() ? "" : ":" + search);
+  const bool same = current != nullptr && current == std::string_view(theme_name) && path != nullptr && search == path;
+  ::setenv("QT_QPA_PLATFORMTHEME", theme_name, 1);
+  ::setenv("QT_PLUGIN_PATH", search.c_str(), 1);
+  if (!same) publish({std::string("QT_QPA_PLATFORMTHEME=") + theme_name, "QT_PLUGIN_PATH=" + search});
+}
+
+std::string qt_theme_conf(const Colours& c) {
+  const Config& settings = config();
+  return std::format(
+      "; Written by blxshell from its colours (Settings → Theme → Qt apps); changes are overwritten.\n"
+      "[Theme]\nactive_colors={0}\ndisabled_colors={1}\ninactive_colors={0}\n"
+      "font=\"{2},10\"\nfixed_font=\"monospace,10\"\nicon_theme={3}\nstyle=Fusion\ndark={4}\n",
+      qt_palette_line(c, false, 22), qt_palette_line(c, true, 22), settings.font_utility, gsettings_get("icon-theme"),
+      dark() ? "true" : "false");
 }
 
 void apply_qt(const Colours& c, json& state) {
@@ -606,39 +753,28 @@ void apply_qt(const Colours& c, json& state) {
   json& files = qt["files"];
   if (!files.is_object()) files = json::object();
   qt["applied"] = true;
-  bool changed = false;
-  for (const auto& [name, count] : {std::pair{"qt6ct", 22}, std::pair{"qt5ct", 21}}) {
-    const fs::path folder = config_home() / name;
-    const fs::path colours_file = folder / "colors/blxshell.conf";
-    const fs::path stylesheet = folder / "qss/blxshell.qss";
-    const fs::path conf = folder / (std::string(name) + ".conf");
-    changed |= put(colours_file, qt_colours(c, count));
-    changed |= put(stylesheet, qt_stylesheet(c));
-    back_up(files, conf);
-    std::string text = slurp(conf).value_or("");
-    text = ini_with(text, "Appearance",
-                    {{"color_scheme_path", colours_file.string()}, {"custom_palette", std::string("true")},
-                     {"style", std::string("Fusion")}});
-    text = ini_with(text, "Interface", {{"stylesheets", stylesheet.string()}});
-    if (!put(conf, text) && changed) {
-      std::error_code error;
-      fs::last_write_time(conf, fs::file_time_type::clock::now(), error);
-    }
+  put(qt_dir() / "theme.conf", qt_theme_conf(c));
+  put(qt_dir() / "style.qss", qt_stylesheet(c));
+  // Before its own theme, blxshell went through qt5ct and qt6ct: give them back.
+  for (const char* name : {"qt6ct", "qt5ct"}) {
+    restore_one(files, (config_home() / name / (std::string(name) + ".conf")).string());
+    remove_file(config_home() / name / "colors/blxshell.conf");
+    remove_file(config_home() / name / "qss/blxshell.qss");
   }
+  // KDE apps read their colours from here, whatever the platform theme.
   const fs::path kdeglobals = config_home() / "kdeglobals";
   back_up(files, kdeglobals);
   put(kdeglobals, kde_colours(slurp(kdeglobals).value_or(""), c));
-  qt_environment();
+  qt_environment(true);
 }
 
 void undo_qt(json& state) {
   json& qt = state["qt"];
   if (!qt.is_object() || !qt.value("applied", false)) return;
   if (qt.contains("files") && qt["files"].is_object()) restore(qt["files"]);
-  for (const char* name : {"qt6ct", "qt5ct"}) {
-    remove_file(config_home() / name / "colors/blxshell.conf");
-    remove_file(config_home() / name / "qss/blxshell.qss");
-  }
+  remove_file(qt_dir() / "theme.conf");
+  remove_file(qt_dir() / "style.qss");
+  qt_environment(false);
   qt = json::object();
 }
 

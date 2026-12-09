@@ -134,6 +134,27 @@ install(DIRECTORY packages/themes/ DESTINATION "${CMAKE_INSTALL_DATADIR}/blxshel
 install(FILES schemas/manifest.schema.json DESTINATION "${CMAKE_INSTALL_DATADIR}/blxshell/schemas")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/blxshell/plugin.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/blxshell")
 
+# blxshell's own Qt 6 platform theme (QT_QPA_PLATFORMTHEME=blxshell), for
+# Settings → Theme → Qt apps: <libdir>/qt-6/plugins/platformthemes. Needs
+# Qt's private Gui headers; without Qt the shell builds without it.
+find_package(Qt6 QUIET COMPONENTS Gui Widgets)
+if(Qt6_FOUND AND NOT TARGET Qt6::GuiPrivate)
+  find_package(Qt6 QUIET COMPONENTS GuiPrivate)
+endif()
+if(TARGET Qt6::GuiPrivate AND TARGET Qt6::Widgets)
+  add_library(blxshell-qt MODULE src/qt/theme.cpp)
+  set_target_properties(blxshell-qt PROPERTIES AUTOMOC ON
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt-plugins/platformthemes")
+  target_link_libraries(blxshell-qt PRIVATE Qt6::GuiPrivate Qt6::Widgets)
+  install(TARGETS blxshell-qt LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/qt-6/plugins/platformthemes")
+else()
+  message(STATUS "Qt 6 with its private Gui headers not found: building without blxshell's Qt theme")
+endif()
+# Where the shell points QT_PLUGIN_PATH: the build tree, then the install.
+target_compile_definitions(blxshell-core PRIVATE
+  BLXSHELL_BUILD_QT_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/qt-plugins"
+  BLXSHELL_QT_PLUGIN_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/qt-6/plugins")
+
 # The example C++ plugin (packages/plugins/dev.blxshell.native), built here so
 # its ABI tag matches this blxshell: build/plugins/dev.blxshell.native/lib/plugin.so.
 add_library(blxshell-native-example MODULE packages/plugins/dev.blxshell.native/src/plugin.cpp)

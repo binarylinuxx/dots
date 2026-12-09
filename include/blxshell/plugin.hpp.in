@@ -24,11 +24,14 @@
 // so the official repository only takes it as source that CI builds.
 //
 // The library must be built against this blxshell build: the same project
-// (BLXSHELL_PLUGIN_PROJECT), version and compiler. blxshell compares
-// BLXSHELL_PLUGIN_ABI and refuses anything else.
+// (BLXSHELL_PLUGIN_PROJECT), version and compiler, and the same vw. blxshell
+// compares BLXSHELL_PLUGIN_ABI (read from the file, before loading it) and
+// then blxshell::layout(), and refuses anything else.
 
 #include <vw/ui.hpp>
 
+#include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,9 +43,21 @@
 #else
 #define BLXSHELL_PLUGIN_COMPILER "gcc " __VERSION__
 #endif
-#define BLXSHELL_PLUGIN_ABI "blxshell-plugin-4/" BLXSHELL_PLUGIN_PROJECT "/" BLXSHELL_PLUGIN_VERSION "/" BLXSHELL_PLUGIN_COMPILER
+#define BLXSHELL_PLUGIN_ABI "blxshell-plugin-5/" BLXSHELL_PLUGIN_PROJECT "/" BLXSHELL_PLUGIN_VERSION "/" BLXSHELL_PLUGIN_COMPILER
 
 namespace blxshell {
+
+// The shapes of the vw types that cross between the shell and a plugin. A vw
+// update can change them while the ABI tag stays the same; this catches it.
+constexpr unsigned long long layout() {
+  unsigned long long hash = 1469598103934665603ULL;
+  for (const std::size_t value :
+       {sizeof(vw::Color), sizeof(vw::Input), alignof(vw::Input), sizeof(vw::Widget), alignof(vw::Widget),
+        sizeof(vw::RectangleProps), sizeof(vw::TextProps), sizeof(vw::LayoutProps), sizeof(vw::StackProps),
+        sizeof(vw::ShaderPass), sizeof(vw::Scene), sizeof(vw::Ui), alignof(vw::Ui)})
+    hash = (hash ^ value) * 1099511628211ULL;
+  return hash;
+}
 
 // What the shell offers a plugin. The same as Facet views get as state and
 // actions, with values as JSON text.
@@ -132,4 +147,5 @@ vw::Widget pill(vw::Ui& ui, vw::Color colour, vw::Input input, Content content, 
 
 #define BLXSHELL_PLUGIN(Type)                                                           \
   extern "C" const char* blxshell_plugin_abi() { return BLXSHELL_PLUGIN_ABI; }          \
+  extern "C" unsigned long long blxshell_plugin_layout() { return blxshell::layout(); } \
   extern "C" blxshell::Plugin* blxshell_plugin_create() { return new Type(); }

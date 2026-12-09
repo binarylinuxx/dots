@@ -14,7 +14,9 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
+#include <set>
 #include <memory>
 #include <spawn.h>
 #include <sstream>
@@ -522,6 +524,35 @@ void NativeHost::log(std::string_view text) {
   if (const Process* process = find_running(id_)) plugins::log(*process, text);
 }
 
+// The ABI tag a library was built with, read from the file without loading
+// it: dlopen runs its static constructors, and a mismatched build's can
+// corrupt the shell's heap before blxshell_plugin_abi() is ever asked.
+std::string library_abi(const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
+  const std::string bytes{std::istreambuf_iterator<char>(file), {}};
+  constexpr std::string_view prefix = "blxshell-plugin-";
+  for (std::size_t at = bytes.find(prefix); at != std::string::npos; at = bytes.find(prefix, at + 1)) {
+    const std::size_t end = bytes.find('\0', at);
+    if (end == std::string::npos) break;
+    std::string tag = bytes.substr(at, end - at);
+    if (tag == BLXSHELL_PLUGIN_ABI) return tag;
+    // The macro's "blxshell-plugin-N/…", not some other mention.
+    if (tag.find('/') != std::string::npos && tag.size() < 256) return tag;
+  }
+  return {};
+}
+
+// A library left unloaded: logged, and told to the user once a session, since
+// the plugin's lock widgets, bar modules or desktop items silently go missing.
+void reject_native(const Process& process, const std::string& reason) {
+  log(process, reason);
+  static std::set<std::string> told;
+  if (!told.insert(process.manifest.id).second) return;
+  const std::string& name = process.manifest.name.empty() ? process.manifest.id : process.manifest.name;
+  vw::spawn({"notify-send", "--app-name", "blxshell", std::format("{} wasn't loaded", name),
+             reason + ". Update the plugin, or rebuild it against this blxshell."});
+}
+
 void load_native(Process& process) {
   process.native.reset();
   if (process.manifest.native.empty()) return;
@@ -530,24 +561,37 @@ void load_native(Process& process) {
     return;
   }
   const std::string path = (process.manifest.directory / process.manifest.native).string();
+  // Built against another blxshell or compiler: its classes may not match
+  // ours. Checked in the file, so a mismatched library never runs.
+  if (const std::string built = library_abi(path); built != BLXSHELL_PLUGIN_ABI) {
+    reject_native(process, built.empty() ? std::string("its library doesn't end with BLXSHELL_PLUGIN(…)")
+                                         : std::format("its library was built for {}, this is {}", built, BLXSHELL_PLUGIN_ABI));
+    return;
+  }
   void* library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (library == nullptr) {
-    log(process, std::format("can't load {}: {}", process.manifest.native, dlerror()));
+    reject_native(process, std::format("can't load {}: {}", process.manifest.native, dlerror()));
     return;
   }
   using AbiFunction = const char* (*)();
+  using LayoutFunction = unsigned long long (*)();
   using CreateFunction = blxshell::Plugin* (*)();
   const auto abi = reinterpret_cast<AbiFunction>(dlsym(library, "blxshell_plugin_abi"));
+  const auto layout = reinterpret_cast<LayoutFunction>(dlsym(library, "blxshell_plugin_layout"));
   const auto create = reinterpret_cast<CreateFunction>(dlsym(library, "blxshell_plugin_create"));
-  if (abi == nullptr || create == nullptr) {
-    log(process, "its library doesn't end with BLXSHELL_PLUGIN(…)");
-    dlclose(library);
+  // Once opened it stays mapped, as in ~Native: its constructors have run and
+  // may have left pointers into it (atexit entries, vw statics).
+  if (abi == nullptr || layout == nullptr || create == nullptr) {
+    reject_native(process, "its library doesn't end with BLXSHELL_PLUGIN(…)");
     return;
   }
-  // Built against another blxshell or compiler: its classes may not match ours.
   if (std::string_view(abi()) != BLXSHELL_PLUGIN_ABI) {
-    log(process, std::format("its library was built for {}, this is {}; rebuild it", abi(), BLXSHELL_PLUGIN_ABI));
-    dlclose(library);
+    reject_native(process, std::format("its library was built for {}, this is {}", abi(), BLXSHELL_PLUGIN_ABI));
+    return;
+  }
+  // Same tag, other vw: its widgets and props would be read with our shapes.
+  if (layout() != blxshell::layout()) {
+    reject_native(process, "its library was built against another vw");
     return;
   }
   auto native = std::make_unique<Native>();

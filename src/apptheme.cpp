@@ -448,9 +448,16 @@ std::string gsettings_get(const std::string& key) {
 void gsettings_apply(const std::string& theme, const std::string& scheme) {
   if (!on_path("gsettings")) return;
   const std::string set = "gsettings set org.gnome.desktop.interface ";
+  // Running apps ignore a setting re-set to its current value, so each one is
+  // moved away first: GTK3 reloads gtk.css on a real theme change, GTK4 and
+  // libadwaita restyle on a colour-scheme change.
   std::string script;
-  if (!scheme.empty()) script += set + "color-scheme '" + scheme + "'; ";
-  if (!theme.empty()) script += set + "gtk-theme ''; sleep 0.1; " + set + "gtk-theme '" + theme + "'";
+  if (!scheme.empty())
+    script += set + "color-scheme '" + std::string(scheme == "default" ? "prefer-dark" : "default") +
+              "'; sleep 0.1; " + set + "color-scheme '" + scheme + "'; ";
+  if (!theme.empty())
+    script += set + "gtk-theme '" + std::string(theme == "Adwaita" ? "Adwaita-dark" : "Adwaita") +
+              "'; sleep 0.1; " + set + "gtk-theme '" + theme + "'";
   if (!script.empty()) vw::spawn({"sh", "-c", script});
 }
 

@@ -911,6 +911,12 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
   // big one draws over its neighbours as it grows.
   const long base = static_cast<long>(std::floor(position));
   const long reach = static_cast<long>(width / 2 / pitch) + 2;
+  // Prefetch the wallpapers that might show this frame so their decodes run
+  // on the worker thread instead of blocking the build.
+  for (long k = -reach; k <= reach + 1; ++k) {
+    const long index = ((base + k) % count + count) % count;
+    vw::preload_image(m.wallpapers[static_cast<std::size_t>(index)].path);
+  }
   std::vector<std::pair<float, long>> order;
   for (long k = -reach; k <= reach + 1; ++k) order.emplace_back(std::abs(static_cast<float>(static_cast<double>(base + k) - position)), k);
   std::ranges::sort(order, std::greater<>{}, &std::pair<float, long>::first);

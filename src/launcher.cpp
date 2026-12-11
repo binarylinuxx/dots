@@ -935,7 +935,7 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
     draw::rect(ui, left, top, image_width, image_height, radius, c.surface_container);
     try {
       ui.image({.path = wallpaper.path, .width = image_width, .height = image_height, .fit = vw::ImageFit::cover,
-                .radius = radius, .place = {.x = left, .y = top}});
+                .radius = radius, .animated = true, .place = {.x = left, .y = top}});
     } catch (const std::exception&) {
     }
     ui.text({.text = wallpaper.name, .font = font::display, .size = 11 + 2 * place.grow,

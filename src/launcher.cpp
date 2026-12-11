@@ -22,6 +22,8 @@
 #include "config.hpp"
 #include "draw.hpp"
 #include "parts.hpp"
+#include "launcher_previews.hpp"
+#include "services.hpp"
 #include "state.hpp"
 #include "surfaces.hpp"
 
@@ -826,6 +828,11 @@ void carousel_click(float here, long count) {
   if (best == 0) choose_wallpaper(m.wallpapers[index]);
 }
 
+LauncherPreviews& carousel_previews() {
+  static LauncherPreviews previews(wake_services);
+  return previews;
+}
+
 void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
   const Colours& c = colours();
   Model& m = model();
@@ -911,12 +918,7 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
   // big one draws over its neighbours as it grows.
   const long base = static_cast<long>(std::floor(position));
   const long reach = static_cast<long>(width / 2 / pitch) + 2;
-  // Prefetch the wallpapers that might show this frame so their decodes run
-  // on the worker thread instead of blocking the build.
-  for (long k = -reach; k <= reach + 1; ++k) {
-    const long index = ((base + k) % count + count) % count;
-    vw::preload_image(m.wallpapers[static_cast<std::size_t>(index)].path);
-  }
+  std::vector<LauncherPreviews::Item> requested;
   std::vector<std::pair<float, long>> order;
   for (long k = -reach; k <= reach + 1; ++k) order.emplace_back(std::abs(static_cast<float>(static_cast<double>(base + k) - position)), k);
   std::ranges::sort(order, std::greater<>{}, &std::pair<float, long>::first);
@@ -934,14 +936,16 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
     const float radius = 12 + 6 * place.grow;
     draw::rect(ui, left, top, image_width, image_height, radius, c.surface_container);
     try {
-      ui.image({.path = wallpaper.path, .width = image_width, .height = image_height, .fit = vw::ImageFit::cover,
-                .radius = radius, .animated = true, .place = {.x = left, .y = top}});
+      if (const auto preview = carousel_previews().get(wallpaper.path, requested); !preview.empty())
+        ui.image({.path = preview, .width = image_width, .height = image_height, .fit = vw::ImageFit::cover,
+                  .async = preview == wallpaper.path, .animated = true, .play = false, .radius = radius, .place = {.x = left, .y = top}});
     } catch (const std::exception&) {
     }
     ui.text({.text = wallpaper.name, .font = font::display, .size = 11 + 2 * place.grow,
              .color = place.grow > 0.5F ? c.text : c.text_muted, .max_width = image_width, .align = "center",
              .place = {.x = left, .y = image_bottom + 8}});
   }
+  carousel_previews().visible(std::move(requested));
   const vw::Widget last = ui.hit_area({.width = 1, .height = 1, .place = {.x = x, .y = y}});
   // Everything, images and input alike, stays inside the launcher.
   ui.clip(vw::Widget{first.begin, last.end, width, height}, clip);

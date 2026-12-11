@@ -380,6 +380,7 @@ struct Model {
   std::vector<Entry> apps;
   std::vector<Wallpaper> wallpapers;
   bool loaded = false;
+  bool wallpapers_loaded = false;
   std::string ranked_query = "\x01";
   std::string ranked_labels;
   std::vector<Entry> results;
@@ -397,6 +398,11 @@ void load() {
   for (const auto& app : vw::applications::search("", 0))
     m.apps.push_back({app.id, app.display_name, app.description, app.icon_path, false, "", "app", ""});
   std::ranges::stable_sort(m.apps, [](const Entry& a, const Entry& b) { return lower(a.name) < lower(b.name); });
+  if (m.wallpapers_loaded) {
+    m.loaded = true;
+    m.ranked_query = "\x01";
+    return;
+  }
   m.wallpapers.clear();
   const char* home = std::getenv("HOME");
   std::error_code error;
@@ -410,7 +416,19 @@ void load() {
   // Start the carousel on the current wallpaper.
   const auto current = std::ranges::find(m.wallpapers, config().wallpaper_path, &Wallpaper::path);
   m.wallpaper_index = current == m.wallpapers.end() ? 0 : static_cast<std::size_t>(current - m.wallpapers.begin());
+  m.wallpapers_loaded = true;
   m.loaded = true;
+  m.ranked_query = "\x01";
+}
+
+void unload() {
+  Model& m = model();
+  m.wallpapers.clear();
+  m.wallpapers_loaded = false;
+  m.wallpaper_index = 0;
+  m.apps.clear();
+  m.loaded = false;
+  m.results.clear();
   m.ranked_query = "\x01";
 }
 
@@ -928,7 +946,8 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
 Panel launcher_panel(const Screen& screen) {
   Shell& state = shell();
   static bool was_open = false;
-  if (state.launcher_open && !was_open) load();  // fresh apps and wallpapers per opening
+  if (state.launcher_open && !was_open) load();  // load wallpapers once on first open
+  if (!state.launcher_open && was_open) unload();  // release wallpapers when closed
   was_open = state.launcher_open;
   const float reveal = static_cast<float>(vw::animate("launcher.reveal", state.launcher_open ? 1 : 0,
                                                       {.duration = 0.26, .easing = vw::Easing::out_cubic}));

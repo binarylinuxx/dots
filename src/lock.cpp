@@ -28,6 +28,7 @@
 #include "services.hpp"
 #include "shapes.hpp"
 #include "state.hpp"
+#include "video.hpp"
 #include "style.hpp"
 #include "surfaces.hpp"
 #include "system.hpp"
@@ -812,7 +813,8 @@ void draw_lock_page(vw::Ui& ui, const LockPage& page) {
     }
   } else {
     // Sharp: the wallpaper itself, with the tint over it.
-    ui.image({.path = look.wallpaper.empty() ? current_wallpaper_path() : look.wallpaper, .width = width, .height = height,
+    // A video wallpaper shows its first frame here.
+    ui.image({.path = video::still(look.wallpaper.empty() ? current_wallpaper_path() : look.wallpaper), .width = width, .height = height,
               .fit = vw::ImageFit::cover});
     ui.rectangle({.width = width, .height = height, .color = with_alpha(c.surface, std::clamp(look.tint, 0.0F, 1.0F)),
                   .place = {.x = 0, .y = 0}});

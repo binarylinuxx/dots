@@ -249,6 +249,8 @@ void apply(Config& c, const json& root) {
   read(background, "wallpaperParallax", c.wallpaper_parallax);
   read(background, "wallpaperParallaxStrength", c.wallpaper_parallax_strength);
   read(background, "wallpaperTransition", c.wallpaper_transition);
+  read(background, "videoWallpaperPlay", c.wallpaper_video_play);
+  read(background, "videoCacheMb", c.wallpaper_video_cache_mb);
   read(background, "clockEnabled", c.background_clock_enabled);
   read(background, "weatherEnabled", c.background_weather_enabled);
   read(background, "clockX", c.background_clock_x);
@@ -353,6 +355,8 @@ json serialize(const Config& c) {
        {{"wallpaperParallax", c.wallpaper_parallax},
         {"wallpaperParallaxStrength", c.wallpaper_parallax_strength},
         {"wallpaperTransition", c.wallpaper_transition},
+        {"videoWallpaperPlay", c.wallpaper_video_play},
+        {"videoCacheMb", c.wallpaper_video_cache_mb},
         {"clockEnabled", c.background_clock_enabled},
         {"weatherEnabled", c.background_weather_enabled},
         {"clockX", c.background_clock_x},

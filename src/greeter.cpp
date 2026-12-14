@@ -42,6 +42,7 @@
 #include "style.hpp"
 #include "surfaces.hpp"
 #include "system.hpp"
+#include "video.hpp"
 
 namespace fs = std::filesystem;
 
@@ -547,6 +548,8 @@ int export_theme(const fs::path& target, const fs::path& from, const std::string
   std::string wallpaper;
   std::getline(input, wallpaper);
   if (const std::string own = greeter_wallpaper_path(); !own.empty() && fs::is_regular_file(own, error)) wallpaper = own;
+  // The greeter shows a still: a video's first frame.
+  if (!wallpaper.empty()) wallpaper = video::still(wallpaper);
   if (!wallpaper.empty()) {
     // One copy at a time: drop the last wallpaper, whatever its extension.
     for (const auto& entry : fs::directory_iterator(target / ".local/state/blxshell", error))

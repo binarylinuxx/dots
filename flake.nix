@@ -25,8 +25,10 @@
             # Facet's interpreter (vw::facet) runs plugins' views.
             facet = true;
             # .blx packages are zstd tarballs (src/packages.cpp); qtbase for
-            # blxshell's own Qt platform theme (src/qt), a plugin, not an app.
-            shellDeps = [ pkgs.zstd pkgs.qt6.qtbase ];
+            # blxshell's own Qt platform theme (src/qt), a plugin, not an app;
+            # ffmpeg's libraries (headers and libs, not its programs) decode
+            # video wallpapers (src/video.cpp).
+            shellDeps = [ pkgs.zstd pkgs.qt6.qtbase pkgs.ffmpeg-headless.dev ];
             dontWrapQtApps = true;
             # Only what the build reads, so editing the dotfiles in .config
             # doesn't rebuild the shell.
@@ -63,7 +65,7 @@
             VW_SOURCE_DIR = "/home/blx/vw";
             # inputsFrom carries packages, not environment variables.
             ZWAYLAND_ROOT = "${vw.inputs.zwwm}";
-            packages = with pkgs; [ cmake ninja zstd qt6.qtbase ];
+            packages = with pkgs; [ cmake ninja zstd qt6.qtbase ffmpeg-headless.dev ];
           };
         });
     };

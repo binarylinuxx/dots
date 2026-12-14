@@ -196,6 +196,10 @@ struct Config {
   // How the wallpaper appears on launch and after unlocking, and whether the
   // lock screen animates in: "iris", "fade", "rise" or "none".
   std::string wallpaper_transition = "iris";
+  // Video wallpapers: whether they play (off: their first frame), and how
+  // many MB of compressed frames a loop may cache (src/video.cpp).
+  bool wallpaper_video_play = true;
+  int wallpaper_video_cache_mb = 1024;
   bool background_clock_enabled = true;
   bool background_weather_enabled = true;
   float background_clock_x = 0.04F;

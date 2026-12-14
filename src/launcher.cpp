@@ -411,7 +411,8 @@ void load() {
   for (const auto& entry : std::filesystem::directory_iterator(std::string(home ? home : ".") + "/.local/wallpapers", error)) {
     if (!entry.is_regular_file(error)) continue;
     const std::string extension = lower(entry.path().extension().string());
-    if (extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".webp")
+    if (extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".webp" ||
+        video::is_video(entry.path().string()))
       m.wallpapers.push_back({entry.path().filename().string(), entry.path().string()});
   }
   std::ranges::sort(m.wallpapers, {}, &Wallpaper::path);
@@ -936,7 +937,9 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
     const float radius = 12 + 6 * place.grow;
     draw::rect(ui, left, top, image_width, image_height, radius, c.surface_container);
     try {
-      if (const auto preview = carousel_previews().get(wallpaper.path, requested); !preview.empty())
+      // A video's card shows only its first frame (the preview), never the video.
+      if (const auto preview = carousel_previews().get(wallpaper.path, requested);
+          !preview.empty() && !video::is_video(preview))
         ui.image({.path = preview, .width = image_width, .height = image_height, .fit = vw::ImageFit::cover,
                   .async = preview == wallpaper.path, .animated = true, .play = false, .radius = radius, .place = {.x = left, .y = top}});
     } catch (const std::exception&) {

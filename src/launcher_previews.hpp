@@ -1,5 +1,6 @@
 #pragma once
 #include <vw/image.hpp>
+#include "video.hpp"
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -74,7 +75,10 @@ class LauncherPreviews {
     std::error_code error;
     if (fs::is_regular_file(item.preview, error)) return true;
     vw::Scene scratch;
-    if (!vw::add_image(scratch, item.source, width, height, {}, vw::ImageFit::cover, vw::ImageLoad{.play = false}))
+    // A video previews as its first frame.
+    const std::string source = video::still(item.source.string());
+    if (source.empty()) return false;
+    if (!vw::add_image(scratch, source, width, height, {}, vw::ImageFit::cover, vw::ImageLoad{.play = false}))
       return false;
     const auto& raster = scratch.rasters.back();
     if (!vw::save_png({raster.width, raster.height, raster.rgba, raster.rgba16}, item.preview)) return false;

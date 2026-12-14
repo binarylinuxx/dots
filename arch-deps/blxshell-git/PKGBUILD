@@ -8,7 +8,7 @@ pkgdesc='Material You desktop shell for zwwm and Hyprland, in C++ on vw'
 arch=(x86_64 aarch64)
 url='https://github.com/binarylinuxx/dots'
 license=(BSD-3-Clause)
-depends=(vw-git blxshell-fonts)
+depends=(vw-git blxshell-fonts ffmpeg)
 makedepends=(clang cmake git ninja shaderc)
 optdepends=(
   'matugen: colours from the wallpaper'

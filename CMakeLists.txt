@@ -64,10 +64,13 @@ add_library(blxshell-core STATIC
   src/style.cpp
   src/surfaces.cpp
   src/system.cpp
+  src/video.cpp
   src/widgets.cpp)
 # .blx packages are zstd-compressed tar archives.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
+# Video wallpapers are decoded with ffmpeg's libraries (src/video.cpp).
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
 # Which project's packages this build takes: manifests and repositories name
 # it as "project". Another shell reusing this plugin system sets its own, so
 # the two ecosystems never install each other's packages.
@@ -79,7 +82,7 @@ endif()
 # C++ plugins: <blxshell/plugin.hpp>, stamped with this version (its ABI tag).
 configure_file(include/blxshell/plugin.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/blxshell/plugin.hpp" @ONLY)
 target_include_directories(blxshell-core PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/include")
-target_link_libraries(blxshell-core PUBLIC vw::vw vw::facet PRIVATE PkgConfig::ZSTD ${CMAKE_DL_LIBS})
+target_link_libraries(blxshell-core PUBLIC vw::vw vw::facet PRIVATE PkgConfig::ZSTD PkgConfig::FFMPEG ${CMAKE_DL_LIBS})
 add_dependencies(blxshell-core blxshell-shaders)
 # Shaders are found in the build tree while developing, or in
 # <prefix>/share/blxshell when installed.

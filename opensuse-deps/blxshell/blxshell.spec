@@ -30,6 +30,10 @@ BuildRequires:  cmake
 BuildRequires:  ninja
 BuildRequires:  shaderc
 BuildRequires:  vw-devel
+BuildRequires:  pkgconfig(libavcodec)
+BuildRequires:  pkgconfig(libavformat)
+BuildRequires:  pkgconfig(libavutil)
+BuildRequires:  pkgconfig(libswscale)
 
 Requires:       blxshell-fonts
 Recommends:     matugen

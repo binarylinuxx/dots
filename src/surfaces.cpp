@@ -24,6 +24,7 @@
 #include "system.hpp"
 #include "services.hpp"
 #include "style.hpp"
+#include "video.hpp"
 
 namespace blx {
 namespace {
@@ -81,7 +82,9 @@ std::string read_wallpaper_path() {
 
 // Regenerates the colour scheme from a new wallpaper, with the user's Matugen
 // config when there is one; the scheme file watcher picks up the result.
-void generate_scheme(const std::string& wallpaper) {
+void generate_scheme(const std::string& source) {
+  // Matugen reads images: a video gives its first frame.
+  const std::string wallpaper = video::still(source);
   const std::string state = home() + "/.local/state/blxshell";
   if (config().theme_source == "colour") {
     vw::spawn({"sh", "-c",
@@ -242,7 +245,7 @@ const Frost* frosted_wallpaper(Frost& frost, int passes, float offset, const std
   frost.passes = passes;
   frost.offset = offset;
   frost.source = source;
-  const std::string path = source.empty() ? read_wallpaper_path() : source;
+  const std::string path = video::still(source.empty() ? read_wallpaper_path() : source);
   std::error_code error;
   const auto modified = std::filesystem::last_write_time(path, error);
   if (error) {
@@ -555,10 +558,23 @@ void wallpaper_surface(vw::Ui& ui) {
   // size stays put, so the scaled wallpaper is reused on every frame.
   const auto position = static_cast<float>(
       vw::animate("wallpaper.parallax", target, {.duration = 0.7, .easing = vw::Easing::out_expo}));
+  const vw::Placement placement{.x = (screen.width - width) / 2 + position * screen.width * strength,
+                                 .y = (screen.height - height) / 2 + rise, .clip = iris};
   try {
-    ui.image({.path = path, .width = width, .height = height, .fit = vw::ImageFit::cover,
-              .place = {.x = (screen.width - width) / 2 + position * screen.width * strength,
-                        .y = (screen.height - height) / 2 + rise, .clip = iris}});
+    // A video plays at the drawn size, paused while nobody can see it; its
+    // first frame stands in until playback has one.
+    vw::Bitmap frame;
+    if (video::is_video(path)) {
+      const bool playing = settings.wallpaper_video_play && !shell().locked && !system::fullscreen();
+      frame = video::frame(path, static_cast<int>(std::lround(width)), static_cast<int>(std::lround(height)), playing,
+                           static_cast<std::size_t>(std::clamp(settings.wallpaper_video_cache_mb, 0, 16384)));
+    } else {
+      video::frame({}, 0, 0, false, 0);  // stops any previous video
+    }
+    if (!frame.empty())
+      ui.image({.bitmap = frame, .width = width, .height = height, .place = placement});
+    else if (const std::string still = video::still(path); !still.empty())
+      ui.image({.path = still, .width = width, .height = height, .fit = vw::ImageFit::cover, .place = placement});
   } catch (const std::exception&) {
   }
 

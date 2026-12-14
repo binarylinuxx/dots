@@ -84,8 +84,17 @@ vec4 shape_radii(uint index) {
 // fillet wider than that step runs past the ledge and bulges the outline
 // (worst when the edges are nearly, but not exactly, aligned). So a touching
 // pair is filleted by at most its step on the side the point is on, easing
-// back to the full radius as the boxes separate across the seam.
-float pair_radius(vec4 a, vec4 b, vec2 point, float k) {
+// back to the full radius as the boxes separate across the seam. Rounded
+// corners at the seam notch the join even with aligned edges, so they count
+// towards the step and melt like any other ledge.
+float seam_corner(vec4 box, vec4 radii, bool stacked, bool first, bool low) {
+  // first: the box above (stacked) or on the left; low: the left (stacked) or top side.
+  float radius = stacked ? (first ? (low ? radii.w : radii.z) : (low ? radii.x : radii.y))
+                         : (first ? (low ? radii.y : radii.z) : (low ? radii.x : radii.w));
+  return clamp(radius, 0.0, min(box.z, box.w) * 0.5);
+}
+
+float pair_radius(vec4 a, vec4 b, vec4 radii_a, vec4 radii_b, vec2 point, float k) {
   vec2 overlap = min(a.xy + a.zw, b.xy + b.zw) - max(a.xy, b.xy);
   // The seam runs across the axis where the boxes barely overlap.
   bool stacked = overlap.y < overlap.x;  // one above the other
@@ -96,8 +105,11 @@ float pair_radius(vec4 a, vec4 b, vec2 point, float k) {
   float high_a = low_a + (stacked ? a.z : a.w);
   float high_b = low_b + (stacked ? b.z : b.w);
   float middle = (max(low_a, low_b) + min(high_a, high_b)) * 0.5;
-  float step = along < middle ? abs(low_a - low_b) : abs(high_a - high_b);
-  float touching = min(k, step);
+  bool low = along < middle;
+  float step = low ? abs(low_a - low_b) : abs(high_a - high_b);
+  bool a_first = stacked ? a.y + a.w * 0.5 < b.y + b.w * 0.5 : a.x + a.z * 0.5 < b.x + b.z * 0.5;
+  float rounding = max(seam_corner(a, radii_a, stacked, a_first, low), seam_corner(b, radii_b, stacked, !a_first, low));
+  float touching = min(k, step + rounding);
   return mix(touching, k, clamp(gap / max(k, 0.001), 0.0, 1.0));
 }
 
@@ -116,7 +128,7 @@ float merged(vec2 point, float k) {
     for (uint j = i + 1u; j < count; ++j) {
       if (max(distances[i], distances[j]) >= k) continue;
       // The frame (0) is inverted: its joins are always full concave fillets.
-      float radius = i > 0u ? pair_radius(shape_box(i), shape_box(j), point, k) : k;
+      float radius = i > 0u ? pair_radius(shape_box(i), shape_box(j), shape_radii(i), shape_radii(j), point, k) : k;
       if (radius < 0.05) continue;
       d = min(d, smin(distances[i], distances[j], radius));
     }

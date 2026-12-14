@@ -347,12 +347,14 @@ Panel status_panel(const Screen& screen) {
   const float height = static_cast<float>(vw::animate("status.height", status_height(displayed), motion::bounce()));
   const float slide = static_cast<float>(vw::animate("status.slide", kind.empty() ? 18 : 0,
                                                      {.duration = 0.18, .easing = vw::Easing::out_cubic}));
-  // Rises from the bar over its icon; the bottom corners stay behind the bar.
-  const float x = std::clamp(status.anchor - width / 2, props::frame_thickness + 4,
-                             std::max(props::frame_thickness + 4, screen.width - props::frame_thickness - 4 - width));
+  // Rises from the bar over its icon, growing out of the icon's centre; the
+  // bottom corners stay behind the bar.
+  const float shown_width = width * reveal;
+  const float x = std::clamp(status.anchor - shown_width / 2, props::frame_thickness + 4,
+                             std::max(props::frame_thickness + 4, screen.width - props::frame_thickness - 4 - shown_width));
   Panel panel;
   panel.reveal = reveal;
-  panel.box = {x, screen.height - props::bar_height - height * reveal + slide, width * reveal,
+  panel.box = {x, screen.height - props::bar_height - height * reveal + slide, shown_width,
                (height + props::popout_radius) * reveal, blob::Radii::all(props::popout_radius)};
   return panel;
 }

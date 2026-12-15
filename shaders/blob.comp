@@ -177,14 +177,11 @@ void main() {
   if (mode == UNION) {
     float d = merged(point, k);
     float fill = coverage(d);
-    // The final shape's shadow, 5 px down, under the fill, so nothing but
-    // that shape can cast it. Full at the edge and fading as a half Gaussian:
-    // a blurred edge starts at half strength, a visible step on side edges
-    // where the offset adds nothing.
+    // Shadow of the final shape: full at its edge, gone `blur` px out.
     float shadow_alpha = rectangle.shader_params.y;
     if (shadow_alpha > 0.0 && fill < 1.0) {
-      float x = max(merged(point - vec2(0.0, 5.0), k), 0.0) / (max(rectangle.shader_params.x, 1.0) / 2.5);
-      if (x < 3.0) blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), exp(-x * x));
+      float fade = 1.0 - smoothstep(0.0, max(rectangle.shader_params.x, 1.0), d);
+      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), fade * fade);
     }
     float width = word(4u);
     if (width > 0.0) {

@@ -130,12 +130,42 @@ float frame_radius(vec4 hole, vec4 box, float k) {
   return max(reach, 0.0);
 }
 
+// How far the frame's inner wall gives way at `point`. A member pulled back
+// into the frame band dents the wall after it, so it sinks into a pocket
+// instead of standing as a lump on the frame; the dent eases out again as
+// the member leaves the band, and fades out sideways over 2k.
+float frame_dent(vec2 point, vec4 hole, uint count, float k) {
+  vec2 surface = vec2(imageSize(target_image));
+  vec2 low = hole.xy;
+  vec2 high = hole.xy + hole.zw;
+  vec4 band = vec4(low, surface - high);  // left, top, right, bottom thickness
+  float onset = k * 0.3;
+  float dent = 0.0;
+  for (uint i = 1u; i < count; ++i) {
+    vec4 box = shape_box(i);
+    vec2 b_low = box.xy;
+    vec2 b_high = box.xy + box.zw;
+    // How far past each wall the member has drawn back, beyond the onset.
+    vec4 back = vec4(low.x - b_high.x, low.y - b_high.y, b_low.x - high.x, b_low.y - high.y) - onset;
+    back = clamp(back, vec4(0.0), band);
+    vec4 depth = back * (1.0 - smoothstep(band * 0.5, band, back));
+    vec2 aside = max(abs(point - (b_low + b_high) * 0.5) - box.zw * 0.5, 0.0);
+    vec4 near = vec4(1.0 - smoothstep(low.x, low.x + k, point.x), 1.0 - smoothstep(low.y, low.y + k, point.y),
+                     smoothstep(high.x - k, high.x, point.x), smoothstep(high.y - k, high.y, point.y));
+    vec4 reach = vec4(smoothstep(2.0 * k, 0.0, aside.y), smoothstep(2.0 * k, 0.0, aside.x),
+                      smoothstep(2.0 * k, 0.0, aside.y), smoothstep(2.0 * k, 0.0, aside.x));
+    vec4 here = depth * near * reach;
+    dent = max(dent, max(max(here.x, here.y), max(here.z, here.w)));
+  }
+  return dent;
+}
+
 // Like blob.frag: the exact union, then each pair's circular fillet on its
 // own, since chaining circular smooth-min is not associative.
 float merged(vec2 point, float k) {
   uint count = min(uint(word(5u)), MAX_SHAPES);
   float distances[MAX_SHAPES];
-  distances[0] = -round_box(point, shape_box(0u), shape_radii(0u));
+  distances[0] = frame_dent(point, shape_box(0u), count, k) - round_box(point, shape_box(0u), shape_radii(0u));
   float d = distances[0];
   for (uint i = 1u; i < count; ++i) {
     distances[i] = round_box(point, shape_box(i), shape_radii(i));
@@ -145,7 +175,10 @@ float merged(vec2 point, float k) {
     for (uint j = i + 1u; j < count; ++j) {
       if (max(distances[i], distances[j]) >= k) continue;
       // The frame (0) is inverted: its joins are concave fillets.
-      float radius = i > 0u ? pair_radius(shape_box(i), shape_box(j), shape_radii(i), shape_radii(j), point, k)
+      // Members still emerging from the frame blend with each other no wider
+      // than they have emerged, so their joins don't swell either.
+      float radius = i > 0u ? min(pair_radius(shape_box(i), shape_box(j), shape_radii(i), shape_radii(j), point, k),
+                                  min(frame_radius(shape_box(0u), shape_box(i), k), frame_radius(shape_box(0u), shape_box(j), k)))
                             : frame_radius(shape_box(0u), shape_box(j), k);
       if (radius < 0.05) continue;
       d = min(d, smin(distances[i], distances[j], radius));

@@ -1,10 +1,12 @@
 #include "blob.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <utility>
 
 namespace blx::blob {
 namespace {
@@ -73,6 +75,41 @@ void pass(vw::Ui& ui, Mode mode, float amount, Rect area, const Box& a, vw::Colo
                                            .height = a.height}}});
 }
 
+// Signed distance from a point to a box's sharp outline.
+float edge_distance(const Box& box, float px, float py) {
+  const float dx = std::abs(px - (box.x + box.width * 0.5F)) - box.width * 0.5F;
+  const float dy = std::abs(py - (box.y + box.height * 0.5F)) - box.height * 0.5F;
+  return std::hypot(std::max(dx, 0.0F), std::max(dy, 0.0F)) + std::min(std::max(dx, dy), 0.0F);
+}
+
+float ease(float t) {
+  t = std::clamp(t, 0.0F, 1.0F);
+  return t * t * (3 - 2 * t);
+}
+
+// How much of a corner's rounding to keep at signed distance `d` from an
+// edge it meets: none on the edge, all of it once buried `reach` inside or
+// standing a few px clear outside, so ledges stay round.
+float keep(float d, float reach) { return d < 0 ? ease(-d / reach) : ease(d / std::min(4.0F, reach)); }
+
+// Corners that meet a neighbour or the frame are squared, so the fillet
+// fills a clean right angle there instead of bridging two rounded notches.
+Box settled(const Box& box, const Box& hole, const std::vector<Box>& members, float reach) {
+  Box out = box;
+  const std::array<std::pair<float, float>, 4> corners{
+      {{box.x, box.y}, {box.x + box.width, box.y}, {box.x + box.width, box.y + box.height}, {box.x, box.y + box.height}}};
+  std::array<float*, 4> radii{&out.radii.top_left, &out.radii.top_right, &out.radii.bottom_right,
+                              &out.radii.bottom_left};
+  for (std::size_t c = 0; c < corners.size(); ++c) {
+    const auto [px, py] = corners[c];
+    float factor = keep(-edge_distance(hole, px, py), reach);
+    for (const Box& other : members)
+      if (&other != &box) factor = std::min(factor, keep(edge_distance(other, px, py), reach));
+    *radii[c] *= factor;
+  }
+  return out;
+}
+
 void append(std::vector<float>& data, const Box& box) {
   const Radii& r = box.radii;
   data.insert(data.end(), {box.x, box.y, box.width, box.height, r.top_left, r.top_right, r.bottom_right, r.bottom_left});
@@ -90,7 +127,7 @@ void Group::draw(vw::Ui& ui, float width, float height) const {
                           has_backdrop ? static_cast<float>(backdrop_width_) : 0.0F,
                           has_backdrop ? static_cast<float>(backdrop_height_) : 0.0F};
   append(data, hole_);
-  for (const Box& member : members_) append(data, member);
+  for (const Box& member : members_) append(data, settled(member, hole_, members_, smoothing_));
   if (has_backdrop) data.insert(data.end(), backdrop_->begin(), backdrop_->end());
   // The shadow is drawn in the same pass from the same shape.
   pass(ui, merged, smoothing_, surface, hole_, color_, {shadow_blur_, shadows_ ? shadow_strength_ : 0.0F, 0, 0}, width,

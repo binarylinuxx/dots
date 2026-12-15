@@ -113,6 +113,23 @@ float pair_radius(vec4 a, vec4 b, vec4 radii_a, vec4 radii_b, vec2 point, float 
   return mix(touching, k, clamp(gap / max(k, 0.001), 0.0, 1.0));
 }
 
+// The fillet radius where a member meets the frame. A panel sliding out of
+// the frame shows only a sliver; a full fillet would spread that into a wide
+// swelling, so the fillet grows with how far the member reaches into the hole
+// past every frame edge it crosses.
+float frame_radius(vec4 hole, vec4 box, float k) {
+  vec2 hole_low = hole.xy;
+  vec2 hole_high = hole.xy + hole.zw;
+  vec2 low = box.xy;
+  vec2 high = box.xy + box.zw;
+  float reach = k;
+  if (low.x < hole_low.x) reach = min(reach, high.x - hole_low.x);
+  if (high.x > hole_high.x) reach = min(reach, hole_high.x - low.x);
+  if (low.y < hole_low.y) reach = min(reach, high.y - hole_low.y);
+  if (high.y > hole_high.y) reach = min(reach, hole_high.y - low.y);
+  return max(reach, 0.0);
+}
+
 // Like blob.frag: the exact union, then each pair's circular fillet on its
 // own, since chaining circular smooth-min is not associative.
 float merged(vec2 point, float k) {
@@ -127,8 +144,9 @@ float merged(vec2 point, float k) {
   for (uint i = 0u; i < count; ++i) {
     for (uint j = i + 1u; j < count; ++j) {
       if (max(distances[i], distances[j]) >= k) continue;
-      // The frame (0) is inverted: its joins are always full concave fillets.
-      float radius = i > 0u ? pair_radius(shape_box(i), shape_box(j), shape_radii(i), shape_radii(j), point, k) : k;
+      // The frame (0) is inverted: its joins are concave fillets.
+      float radius = i > 0u ? pair_radius(shape_box(i), shape_box(j), shape_radii(i), shape_radii(j), point, k)
+                            : frame_radius(shape_box(0u), shape_box(j), k);
       if (radius < 0.05) continue;
       d = min(d, smin(distances[i], distances[j], radius));
     }

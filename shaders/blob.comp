@@ -24,6 +24,7 @@ const float SHADOW = 3.0;        // drop shadow of box A
 const float FRAME_SHADOW = 4.0;  // drop shadow of the frame
 const float RING = 5.0;          // progress arc inscribed in box A
 const float UNION = 6.0;         // frame and members, melted
+const float UNION_SHADOW = 7.0;  // their one shadow: UNION's data, smoothing in shader_params.x
 
 const uint HEADER = 8u;
 const uint STRIDE = 8u;
@@ -187,6 +188,16 @@ void main() {
     if (fill <= 0.0) return;
     if (word(6u) > 0.0) blend(destination, vec4(mix(backdrop(point), rectangle.color.rgb, rectangle.color.a), 1.0), fill);
     else blend(destination, rectangle.color, fill);
+    return;
+  }
+  if (mode == UNION_SHADOW) {
+    // A Gaussian-blurred edge (sigma = blur / 3), offset 5 px down; drawn
+    // under the surface, so only the outside shows.
+    float d = merged(point - vec2(0.0, 5.0), rectangle.shader_params.x);
+    float x = d / (max(k, 1.0) / 3.0 * 1.41421356);
+    if (x > 3.0) return;
+    float erf = tanh(1.128379 * x + 0.100897 * x * x * x);
+    blend(destination, rectangle.color, 0.5 - 0.5 * erf);
     return;
   }
   if (mode == SHADOW || mode == FRAME_SHADOW) {

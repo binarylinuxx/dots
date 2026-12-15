@@ -68,7 +68,7 @@ class Group {
     shadow_blur_ = blur;
   }
 
-  // Shadows, then the merged surface and its outline. Draw contents afterwards.
+  // The merged surface, its shadow and its outline. Draw contents afterwards.
   void draw(vw::Ui& ui, float surface_width, float surface_height) const;
 
  private:

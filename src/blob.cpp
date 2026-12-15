@@ -12,7 +12,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // Shader modes; see shaders/blob.comp.
-enum Mode { shadow = 3, frame_shadow = 4, arc = 5, merged = 6, merged_shadow = 7 };
+enum Mode { arc = 5, merged = 6 };
 
 
 // BLXSHELL_SHADER_DIR, the build tree, then <prefix>/share/blxshell.
@@ -86,20 +86,15 @@ void Group::draw(vw::Ui& ui, float width, float height) const {
   // would show seams where they join.
   const bool has_backdrop = backdrop_ != nullptr && !backdrop_->empty();
   std::vector<float> data{outline_color_[0], outline_color_[1], outline_color_[2], outline_color_[3], outline_width_,
-                          static_cast<float>(members_.size() + 1), 0.0F, 0.0F};
+                          static_cast<float>(members_.size() + 1),
+                          has_backdrop ? static_cast<float>(backdrop_width_) : 0.0F,
+                          has_backdrop ? static_cast<float>(backdrop_height_) : 0.0F};
   append(data, hole_);
   for (const Box& member : members_) append(data, member);
-  // One shadow of the melted shape: per-member shadows doubled up where
-  // members meet and ignored the fillets between them.
-  if (shadows_)
-    pass(ui, merged_shadow, shadow_blur_, surface, hole_, {0, 0, 0, shadow_strength_}, {smoothing_, 0, 0, 0}, width,
-         height, data);
-  if (has_backdrop) {
-    data[6] = static_cast<float>(backdrop_width_);
-    data[7] = static_cast<float>(backdrop_height_);
-  }
   if (has_backdrop) data.insert(data.end(), backdrop_->begin(), backdrop_->end());
-  pass(ui, merged, smoothing_, surface, hole_, color_, {}, width, height, std::move(data));
+  // The shadow is drawn in the same pass from the same shape.
+  pass(ui, merged, smoothing_, surface, hole_, color_, {shadow_blur_, shadows_ ? shadow_strength_ : 0.0F, 0, 0}, width,
+       height, std::move(data));
 }
 
 void ring(vw::Ui& ui, const Box& area, float stroke, float start, float sweep, vw::Color color,

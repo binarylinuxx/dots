@@ -34,6 +34,7 @@
 #include "draw.hpp"
 #include "style.hpp"
 #include "system.hpp"
+#include "widgets.hpp"
 
 namespace blx {
 namespace {
@@ -579,21 +580,9 @@ void row_label(vw::Ui& ui, const Row& row, float width, float height) {
 
 // An M3 switch at the right of a row; `id` keys its animation.
 void draw_switch(vw::Ui& ui, const std::string& id, bool on, float width, float height) {
-  const Colours& c = colours();
-  constexpr float track_width = 52;
-  constexpr float track_height = 32;
-  const float amount = std::clamp(static_cast<float>(vw::animate("settings.switch." + id, on ? 1 : 0, motion::quick())), 0.0F, 1.0F);
-  const float x = width - 20 - track_width;
-  const float y = (height - track_height) / 2;
-  // M3: outlined when off, filled when on, with a check in the larger thumb.
-  ui.rectangle({.width = track_width, .height = track_height, .radius = track_height / 2,
-                .color = mix(c.surface_container_highest, c.primary, amount), .border_width = 2,
-                .border_color = mix(c.outline, c.primary, amount), .place = {.x = x, .y = y}});
-  const float thumb = 16 + 10 * amount;
-  const float centre_x = x + 16 + (track_width - 32) * amount;
-  draw::rect(ui, centre_x - thumb / 2, y + (track_height - thumb) / 2, thumb, thumb, thumb / 2,
-             mix(c.outline, c.primary_text, amount));
-  if (amount > 0.5F) draw::glyph(ui, "check", centre_x, y + track_height / 2, 16, c.primary);
+  const auto [w, h] = widgets::switch_size(widgets::SwitchStyle::material);
+  widgets::toggle_switch(ui, "settings." + id, width - 20 - w, (height - h) / 2,
+                         {.on = on, .style = widgets::SwitchStyle::material});
 }
 
 void draw_toggle(vw::Ui& ui, const Row& row, float width, float height) {

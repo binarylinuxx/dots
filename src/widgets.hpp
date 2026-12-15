@@ -4,6 +4,8 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "style.hpp"
@@ -39,9 +41,44 @@ struct CircularOptions {
 void circular_progress(vw::Ui& ui, const std::string& id, float x, float y, float size,
                        const CircularOptions& options);
 
-// ProgressBar.qml: accent segment, a gap, the track, and an end dot.
+// M3 linear progress: the fill, a cut, the track, and a stop dot at its end.
+// With a critical threshold that stretch is a section of its own, cut from
+// the rest and always shown, in the error colours.
+struct LinearOptions {
+  double value = 0;
+  vw::Color fill{1, 1, 1, 1};
+  vw::Color track{1, 1, 1, 0.2F};
+  float gap = 4;
+  // Negative for none. critical_low puts it at the start (a battery).
+  double critical = -1;
+  bool critical_low = false;
+  vw::Color critical_fill{1, 0.4F, 0.4F, 1};
+  vw::Color critical_track{1, 0.4F, 0.4F, 0.3F};
+  bool stop = true;
+};
+// In the theme's colours: "plain", "usage" (critical past 90 %), "battery"
+// (critical under 15 %); anything else is plain.
+LinearOptions linear_preset(std::string_view preset, double value);
+void linear_progress(vw::Ui& ui, float x, float y, float width, float height, const LinearOptions& options);
+
+// ProgressBar.qml: linear_progress with these colours and no critical part.
 void progress_bar(vw::Ui& ui, float x, float y, float width, float height, double value,
                   vw::Color accent, vw::Color track);
+
+// quick: the sidebar's 51 x 30 switch, a V or an X on its thumb that morph
+// into each other. material: M3's outlined 52 x 32 one, a check growing in.
+enum class SwitchStyle { quick, material };
+struct SwitchOptions {
+  bool on = false;
+  SwitchStyle style = SwitchStyle::quick;
+  bool enabled = true;
+  // Empty when something larger (a whole row) takes the click.
+  std::function<void()> on_toggle;
+};
+// Width and height.
+std::pair<float, float> switch_size(SwitchStyle style);
+// `id` keys its animation.
+void toggle_switch(vw::Ui& ui, const std::string& id, float x, float y, const SwitchOptions& options);
 
 // UsageGraph.qml: a square grid with two polylines.
 void usage_graph(vw::Ui& ui, const std::string& id, float x, float y, float width, float height,

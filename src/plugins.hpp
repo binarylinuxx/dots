@@ -61,7 +61,9 @@ namespace blx::plugins {
 // …, on_middle_click: …, on_scroll: …) { … } lays its children in a row on a
 // rounded background sized to them, like the bar's own modules.
 // Native(name: Shape, shape: "cookie9sided", size: 40, color: …, on_click: …)
-// draws a Material shape.
+// draws a Material shape. Native(name: Symbol, symbol: "check", id: …) a
+// morphing stroked symbol, Native(name: Switch, id, on, on_change) the quick
+// toggle and Native(name: Progress, value, preset: "usage") linear progress.
 // Native(name: Parallax, layers: [{path, depth, opacity}], shift: 0..1,
 // strength: 0.05, glide: 700) stacks full-screen images, back first: each
 // slides by depth * strength of the screen width as shift goes 0 to 1 (and

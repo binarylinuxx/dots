@@ -63,6 +63,7 @@ add_library(blxshell-core STATIC
   src/sidebar.cpp
   src/style.cpp
   src/surfaces.cpp
+  src/symbols.cpp
   src/system.cpp
   src/material/color.cpp
   src/material/engine.cpp

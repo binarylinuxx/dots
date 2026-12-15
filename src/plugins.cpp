@@ -36,6 +36,8 @@
 #include "packages.hpp"
 #include "shapes.hpp"
 #include "style.hpp"
+#include "symbols.hpp"
+#include "widgets.hpp"
 
 extern char** environ;
 
@@ -82,6 +84,26 @@ class NativeHost final : public blxshell::Host {
   std::string applications(std::string_view query) override;
   bool launch(std::string_view id, const std::vector<std::string>& files) override;
   std::string context() const override { return context_; }
+  vw::Widget symbol(vw::Ui& ui, std::string_view id, std::string_view name, float size, vw::Color colour) override {
+    return draw::capture(ui, size, size, [&] {
+      symbols::draw(ui, std::format("plugin.{}.{}", id_, id), name, 0, 0, size, colour,
+                    0.3 / props::animation_speed);
+    });
+  }
+  vw::Widget toggle(vw::Ui& ui, std::string_view id, bool on, std::function<void()> on_toggle,
+                    std::string_view style) override {
+    const auto kind = style == "material" ? widgets::SwitchStyle::material : widgets::SwitchStyle::quick;
+    const auto [w, h] = widgets::switch_size(kind);
+    return draw::capture(ui, w, h, [&] {
+      widgets::toggle_switch(ui, std::format("plugin.{}.{}", id_, id), 0, 0,
+                             {.on = on, .style = kind, .on_toggle = std::move(on_toggle)});
+    });
+  }
+  vw::Widget progress(vw::Ui& ui, std::string_view preset, double value, float width, float height) override {
+    return draw::capture(ui, width, height, [&] {
+      widgets::linear_progress(ui, 0, 0, width, height, widgets::linear_preset(preset, value));
+    });
+  }
   void set_context(std::string context) { context_ = std::move(context); }
 
  private:
@@ -1135,6 +1157,48 @@ void register_components(facet::Plugin& plugin) {
       if (on_click)
         ui.hit_area({.width = size, .height = size, .place = {.x = 0, .y = 0}, .input = {.on_click = std::move(on_click)}});
     });
+  });
+  // Native(name: Symbol, symbol: "check", id: …, size: 24, color: …): a
+  // stroked Material symbol; a new symbol for the same id morphs to it.
+  plugin.component("Symbol", [](vw::Ui& ui, const facet::Value& props, const facet::Children&) {
+    const float size = number_or(props["size"], 24);
+    const vw::Color color = props["color"].is_color() ? props["color"].color() : colours().text;
+    const std::string symbol = props["symbol"].is_text() ? props["symbol"].text() : std::string("check");
+    const std::string id = "facet." + (props["id"].is_text() ? props["id"].text() : symbol);
+    return draw::capture(ui, size, size, [&] {
+      symbols::draw(ui, id, symbol, 0, 0, size, color, 0.3 / props::animation_speed);
+    });
+  });
+  // Native(name: Switch, id: …, on: …, on_change: (on) => …, style: "quick"):
+  // the shell's quick toggle (V and X), or style "material" for M3's.
+  plugin.component("Switch", [](vw::Ui& ui, const facet::Value& props, const facet::Children&) {
+    const bool on = props["on"].is_bool() && props["on"].boolean();
+    const auto kind = props["style"].is_text() && props["style"].text() == "material" ? widgets::SwitchStyle::material
+                                                                                     : widgets::SwitchStyle::quick;
+    const std::string id = "facet." + (props["id"].is_text() ? props["id"].text() : std::string("switch"));
+    auto change = handler<vw::ClickEvent>(props["on_change"], [on](const vw::ClickEvent&) { return facet::Value(!on); });
+    std::function<void()> toggle;
+    if (change) toggle = [change = std::move(change)] { change(vw::ClickEvent{}); };
+    const auto [w, h] = widgets::switch_size(kind);
+    return draw::capture(ui, w, h, [&] {
+      widgets::toggle_switch(ui, id, 0, 0, {.on = on, .style = kind, .on_toggle = std::move(toggle)});
+    });
+  });
+  // Native(name: Progress, value: 0.4, preset: "usage", width: 120, height: 6):
+  // linear progress cut from its track; presets plain, usage, battery.
+  // `critical` (0..1, with critical_low) and the colours override the preset.
+  plugin.component("Progress", [](vw::Ui& ui, const facet::Value& props, const facet::Children&) {
+    const float width = number_or(props["width"], 120);
+    const float height = number_or(props["height"], 6);
+    const double value = props["value"].is_number() ? props["value"].number() : 0.0;
+    auto options = widgets::linear_preset(props["preset"].is_text() ? props["preset"].text() : std::string("plain"), value);
+    if (props["critical"].is_number()) options.critical = props["critical"].number();
+    if (props["critical_low"].is_bool()) options.critical_low = props["critical_low"].boolean();
+    if (props["color"].is_color()) options.fill = props["color"].color();
+    if (props["track"].is_color()) options.track = props["track"].color();
+    if (props["gap"].is_number()) options.gap = static_cast<float>(props["gap"].number());
+    if (props["stop"].is_bool()) options.stop = props["stop"].boolean();
+    return draw::capture(ui, width, height, [&] { widgets::linear_progress(ui, 0, 0, width, height, options); });
   });
   plugin.component("Ring", [](vw::Ui& ui, const facet::Value& props, const facet::Children&) {
     const float size = props["size"].is_number() ? static_cast<float>(props["size"].number()) : 26.0F;

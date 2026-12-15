@@ -33,6 +33,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -45,7 +46,7 @@
 #else
 #define BLXSHELL_PLUGIN_COMPILER "gcc " __VERSION__
 #endif
-#define BLXSHELL_PLUGIN_ABI "blxshell-plugin-5/" BLXSHELL_PLUGIN_PROJECT "/" BLXSHELL_PLUGIN_VERSION "/" BLXSHELL_PLUGIN_COMPILER
+#define BLXSHELL_PLUGIN_ABI "blxshell-plugin-6/" BLXSHELL_PLUGIN_PROJECT "/" BLXSHELL_PLUGIN_VERSION "/" BLXSHELL_PLUGIN_COMPILER
 
 namespace blxshell {
 
@@ -116,6 +117,18 @@ class Host {
   // user) get {"lock": {"scale", "editing", "greeter", "sheet"}}: draw at
   // `scale`. "{}" for others, and outside view().
   virtual std::string context() const = 0;
+
+  // The shell's own controls, as widgets for a view. `id` keys animation.
+  // A stroked Material symbol that morphs when `name` changes for the same
+  // id: check, close, add, remove, menu, arrow_back, arrow_forward,
+  // chevron_left, chevron_right, expand_more, expand_less, play, pause.
+  virtual vw::Widget symbol(vw::Ui& ui, std::string_view id, std::string_view name, float size, vw::Color colour) = 0;
+  // The quick toggle, a V or an X on its thumb; style "material" for M3's.
+  virtual vw::Widget toggle(vw::Ui& ui, std::string_view id, bool on, std::function<void()> on_toggle,
+                            std::string_view style = "quick") = 0;
+  // Linear progress cut from its track, in a preset: "plain", "usage"
+  // (critical past 90 %), "battery" (critical under 15 %).
+  virtual vw::Widget progress(vw::Ui& ui, std::string_view preset, double value, float width, float height = 6) = 0;
 };
 
 // Everything is optional. The shell calls these on its own thread; a plugin

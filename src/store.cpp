@@ -34,6 +34,7 @@
 #include "draw.hpp"
 #include "packages.hpp"
 #include "style.hpp"
+#include "widgets.hpp"
 
 extern char** environ;
 
@@ -358,15 +359,7 @@ constexpr float switch_height = 30;
 
 // The sidebar's quick toggle: a track and a thumb with a check or a cross.
 void quick_switch(vw::Ui& ui, float x, float y, const std::string& id, bool on, bool enabled, std::function<void()> on_click) {
-  const Colours& c = colours();
-  draw::rect(ui, x, y, switch_width, switch_height, switch_height / 2, on ? c.primary : c.surface_container_highest);
-  const float travel = static_cast<float>(vw::animate("store.switch." + id, on ? 1 : 0, {.duration = 0.35, .easing = vw::Easing::out_back}));
-  const float thumb_x = x + 2 + travel * (switch_width - 26 - 4);
-  draw::rect(ui, thumb_x, y + 2, 26, 26, 13, on ? c.primary_text : c.outline);
-  draw::glyph(ui, on ? "check" : "close", thumb_x + 13, y + switch_height / 2, 15, on ? c.primary : c.surface_container_highest);
-  if (enabled)
-    draw::state_layer(ui, x, y, switch_width, switch_height, switch_height / 2, on ? c.primary_text : c.text,
-                      {.on_click = [on_click = std::move(on_click)](const vw::ClickEvent&) { on_click(); }});
+  widgets::toggle_switch(ui, "store." + id, x, y, {.on = on, .enabled = enabled, .on_toggle = std::move(on_click)});
 }
 
 // The actions for a package along a row from (x, y), `right` the row's end:

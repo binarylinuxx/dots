@@ -699,20 +699,8 @@ void draw_keep_awake(vw::Ui& ui, float x, float y, float w, float h) {
              {.size = 14, .color = c.text, .family = font::utility, .max_width = text_width});
   draw::text(ui, on ? "Preventing sleep mode" : "Normal power management", text_x, row_y + 21,
              {.size = 12, .color = c.text_muted, .family = font::utility, .max_width = text_width});
-  // Switch.
-  const float sx = x + w - utility_large - 51;
-  const float sy = row_y + 5;
-  draw::rect(ui, sx, sy, 51, 30, 15, on ? c.primary : c.surface_container_highest);
-  // Tween the travel within the switch, not the screen x, so the thumb stays
-  // put while the panel itself is dragged.
-  const float travel = static_cast<float>(
-      vw::animate("keep.thumb", on ? 1 : 0, {.duration = 0.35, .easing = vw::Easing::out_back}));
-  const float thumb_x = sx + 2 + travel * (51 - 26 - 4);
-  draw::rect(ui, thumb_x, sy + 2, 26, 26, 13, on ? c.primary_text : c.outline);
-  draw::glyph(ui, on ? "check" : "close", thumb_x + 13, sy + 15, 15,
-              on ? c.primary : c.surface_container_highest);
-  draw::state_layer(ui, sx, sy, 51, 30, 15, on ? c.primary_text : c.text,
-                    {.on_click = [on](const vw::ClickEvent&) { keep_awake::set(!on); }});
+  widgets::toggle_switch(ui, "keep_awake", x + w - utility_large - 51, row_y + 5,
+                         {.on = on, .on_toggle = [on] { keep_awake::set(!on); }});
   if (on && h > 100) {
     const auto since = std::chrono::zoned_time{std::chrono::current_zone(), keep_awake::since()};
     const std::string label = std::format("Active since {:%I:%M %p}", since);

@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "draw.hpp"
+#include "symbols.hpp"
 
 namespace blx::widgets {
 namespace {
@@ -236,21 +237,94 @@ void circular_progress(vw::Ui& ui, const std::string& id, float x, float y, floa
   }
 }
 
+LinearOptions linear_preset(std::string_view preset, double value) {
+  const Colours& c = colours();
+  LinearOptions options{.value = value, .fill = c.primary, .track = c.surface_container_highest,
+                        .critical_fill = c.error, .critical_track = with_alpha(c.error, 0.3F)};
+  if (preset == "usage") options.critical = 0.9;
+  if (preset == "battery") options.critical = 0.15, options.critical_low = true;
+  return options;
+}
+
+void linear_progress(vw::Ui& ui, float x, float y, float width, float height, const LinearOptions& o) {
+  struct Section {
+    double from, to;
+    vw::Color fill, track;
+  };
+  std::vector<Section> sections;
+  const double cut = unit(o.critical);
+  if (o.critical < 0 || cut <= 0 || cut >= 1) sections.push_back({0, 1, o.fill, o.track});
+  else if (o.critical_low) sections = {{0, cut, o.critical_fill, o.critical_track}, {cut, 1, o.fill, o.track}};
+  else sections = {{0, cut, o.fill, o.track}, {cut, 1, o.critical_fill, o.critical_track}};
+  const double value = unit(o.value);
+  const float radius = height / 2;
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    const Section& s = sections[i];
+    const float left = x + width * static_cast<float>(s.from) + (i > 0 ? o.gap / 2 : 0);
+    const float right = x + width * static_cast<float>(s.to) - (i + 1 < sections.size() ? o.gap / 2 : 0);
+    const float span = right - left;
+    if (span <= 0) continue;
+    const double part = unit((value - s.from) / (s.to - s.from));
+    float track_x = left;
+    if (part > 0) {
+      const float fill = part >= 1 ? span : std::min(span, std::max(height, span * static_cast<float>(part) - o.gap / 2));
+      draw::rect(ui, left, y, fill, height, radius, s.fill);
+      track_x = left + fill + o.gap;
+    }
+    // A sliver of track would read as a dot: leave it out.
+    const float track = right - track_x;
+    if (track < height - 0.5F) continue;
+    draw::rect(ui, track_x, y, track, height, radius, s.track);
+    if (o.stop && i + 1 == sections.size() && track >= height * 2) {
+      const float dot = std::min(4.0F, height);
+      draw::rect(ui, right - (height + dot) / 2, y + (height - dot) / 2, dot, dot, dot / 2, s.fill);
+    }
+  }
+}
+
 void progress_bar(vw::Ui& ui, float x, float y, float width, float height, double value,
                   vw::Color accent, vw::Color track) {
-  const double progress = unit(value);
-  const float split = width * static_cast<float>(progress);
-  constexpr float gap = 4;
-  if (progress > 0)
-    draw::rect(ui, x, y, std::max(height, split - gap / 2), height, height / 2, accent);
-  if (progress < 1) {
-    const float track_width = std::max(0.0F, width - split - gap / 2);
-    draw::rect(ui, x + width - track_width, y, track_width, height, height / 2, track);
+  linear_progress(ui, x, y, width, height, {.value = value, .fill = accent, .track = track});
+}
+
+std::pair<float, float> switch_size(SwitchStyle style) {
+  return style == SwitchStyle::quick ? std::pair{51.0F, 30.0F} : std::pair{52.0F, 32.0F};
+}
+
+void toggle_switch(vw::Ui& ui, const std::string& id, float x, float y, const SwitchOptions& o) {
+  const Colours& c = colours();
+  const auto [w, h] = switch_size(o.style);
+  const double morph = 0.3 / props::animation_speed;
+  float amount = 0;
+  if (o.style == SwitchStyle::quick) {
+    amount = static_cast<float>(vw::animate("switch." + id, o.on ? 1 : 0,
+                                            {.duration = 0.35 / props::animation_speed, .easing = vw::Easing::out_back}));
+    const float tint = static_cast<float>(unit(amount));
+    draw::rect(ui, x, y, w, h, h / 2, mix(c.surface_container_highest, c.primary, tint));
+    const float thumb = h - 4;
+    const float thumb_x = x + 2 + amount * (w - thumb - 4);
+    draw::rect(ui, thumb_x, y + 2, thumb, thumb, thumb / 2, mix(c.outline, c.primary_text, tint));
+    symbols::draw(ui, "switch." + id, o.on ? "check" : "close", thumb_x + thumb / 2 - 8, y + h / 2 - 8, 16,
+                  mix(c.surface_container_highest, c.primary, tint), morph);
+  } else {
+    amount = static_cast<float>(unit(vw::animate("switch." + id, o.on ? 1 : 0, motion::quick())));
+    ui.rectangle({.width = w, .height = h, .radius = h / 2, .color = mix(c.surface_container_highest, c.primary, amount),
+                  .border_width = 2, .border_color = mix(c.outline, c.primary, amount), .place = {.x = x, .y = y}});
+    const float thumb = 16 + 10 * amount;
+    const float centre_x = x + 16 + (w - 32) * amount;
+    draw::rect(ui, centre_x - thumb / 2, y + (h - thumb) / 2, thumb, thumb, thumb / 2,
+               mix(c.outline, c.primary_text, amount));
+    // The check draws itself in from the short stroke's start.
+    if (amount > 0.01F) {
+      const auto& check = symbols::named("check");
+      symbols::Shape folded;
+      folded.strokes = {{{check.strokes[0].points[0]}}};
+      symbols::draw(ui, symbols::morph(folded, check, amount), centre_x - 8, y + h / 2 - 8, 16, c.primary);
+    }
   }
-  if (progress < 0.98) {
-    const float dot = std::min(4.0F, height);
-    draw::rect(ui, x + width - 1 - dot, y + (height - dot) / 2, dot, dot, dot / 2, accent);
-  }
+  if (o.enabled && o.on_toggle)
+    draw::state_layer(ui, x, y, w, h, h / 2, o.on ? c.primary_text : c.text,
+                      {.on_click = [run = o.on_toggle](const vw::ClickEvent&) { run(); }});
 }
 
 void usage_graph(vw::Ui& ui, const std::string& id, float x, float y, float width, float height,

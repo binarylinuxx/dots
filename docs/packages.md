@@ -440,13 +440,16 @@ Every view gets `(state, actions)`:
 | `actions.spawn(["prog", "arg"])`, `actions.open(path)` | needs `spawn` |
 | `actions.log(text)` | a line in the shell's log |
 
-The shell adds three components, used as `Native(name: …)`:
+The shell adds these components, used as `Native(name: …)`:
 
 | | |
 |---|---|
 | `Pill` | children in a row on a rounded background sized to them, like the bar's modules; takes `color`, `padding`, `gap`, `height`, `radius`, `on_click`, `on_right_click`, `on_middle_click`, `on_scroll` |
 | `Icon` | a Material Symbols icon: `glyph`, `size`, `color` |
 | `Ring` | the bar's progress ring: `progress` (0–1), `size`, `stroke`, `color` |
+| `Symbol` | a stroked Material symbol that morphs when `symbol` changes for the same `id`: `check`, `close`, `add`, `remove`, `menu`, `arrow_back`, `arrow_forward`, `chevron_left`, `chevron_right`, `expand_more`, `expand_less`, `play`, `pause`; takes `size`, `color` |
+| `Switch` | the shell's quick toggle, a V or an X on its thumb: `id`, `on`, `on_change` (gets the new value); `style: "material"` for M3's |
+| `Progress` | linear progress cut from its track: `value` (0–1), `preset` (`plain`, `usage` critical past 90 %, `battery` critical under 15 %), `width`, `height`; `critical`, `critical_low`, `color`, `track`, `gap`, `stop` override the preset |
 | `Parallax` | full-screen image `layers` (`[{path, depth, opacity}]`, back first) for Wallpaper views: each slides by `depth` × `strength` of the screen width as `shift` goes 0 to 1, gliding there over `glide` ms; `opacity` crossfades |
 
 Edits to a plugin's `.facet` file show up within a second. Wrap arithmetic in
@@ -520,7 +523,8 @@ BLXSHELL_PLUGIN(Clicks)
 
 `blxshell::Host` offers what Facet views get: `get`/`set` on the store (JSON
 text), `backend()`, `send`, `refresh`, `colour`, `font`, `run`, `notify`,
-`log`. vw draws in the order widgets are built, so build backgrounds first;
+`log`, and the shell's own controls as widgets: `symbol`, `toggle` and
+`progress`, the same as the `Symbol`, `Switch` and `Progress` components. vw draws in the order widgets are built, so build backgrounds first;
 `blxshell::pill` does that for a background sized to its content.
 
 The library must be built against the same blxshell version with the same

@@ -385,7 +385,11 @@ void performance(vw::Ui& ui, float x, float y) {
     draw::text(ui, m.context, cx + 10, meter_y - 18, label(c.text_muted, 8, font::utility));
     draw::text(ui, std::format("{}%", std::lround(m.usage * 100)), cx + 10, meter_y - 52,
                {.size = 24, .color = m.accent, .weight = vw::weight::black, .family = font::utility});
-    widgets::progress_bar(ui, cx + 10, meter_y, card_width - 20, 6, m.usage, m.accent, with_alpha(m.accent, 0.2F));
+    auto meter = widgets::linear_preset("usage", m.usage);
+    meter.fill = m.accent;
+    meter.track = with_alpha(m.accent, 0.2F);
+    meter.critical = m.critical;
+    widgets::linear_progress(ui, cx + 10, meter_y, card_width - 20, 6, meter);
   }
   // Utilization history.
   const float hy = y + 120;

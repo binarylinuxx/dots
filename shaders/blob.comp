@@ -66,6 +66,12 @@ float smin(float a, float b, float k) {
 
 float coverage(float distance) { return 1.0 - smoothstep(-0.5, 0.5, distance); }
 
+// A shape's edge under a Gaussian blur of `sigma`: erfc, via a tanh fit of erf.
+float blurred(float distance, float sigma) {
+  float x = clamp(distance / (max(sigma, 0.5) * 1.41421356), -3.0, 3.0);
+  return 0.5 - 0.5 * tanh(1.128379 * x + 0.100897 * x * x * x);
+}
+
 float word(uint index) { return uintBitsToFloat(data.words[uint(rectangle.clip_params.y) + index]); }
 
 vec4 shape_box(uint index) {
@@ -177,11 +183,14 @@ void main() {
   if (mode == UNION) {
     float d = merged(point, k);
     float fill = coverage(d);
-    // Shadow of the final shape: full at its edge, gone `blur` px out.
+    // M3 elevation shadow of the final shape: a key light blurred and cast
+    // down, and a tight ambient one all round.
     float shadow_alpha = rectangle.shader_params.y;
     if (shadow_alpha > 0.0 && fill < 1.0) {
-      float fade = 1.0 - smoothstep(0.0, max(rectangle.shader_params.x, 1.0), d);
-      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), fade * fade);
+      float blur = max(rectangle.shader_params.x, 1.0);
+      vec4 shadow = vec4(0.0, 0.0, 0.0, shadow_alpha);
+      blend(destination, shadow, 0.55 * blurred(merged(point - vec2(0.0, blur * 0.25), k), blur * 0.5));
+      blend(destination, shadow, 0.35 * blurred(d, blur * 0.15));
     }
     float width = word(4u);
     if (width > 0.0) {

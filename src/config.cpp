@@ -277,6 +277,8 @@ void apply(Config& c, const json& root) {
   read(appearance, "theme", c.theme);
   read(appearance, "themeGtkApps", c.theme_gtk_apps);
   read(appearance, "themeQtApps", c.theme_qt_apps);
+  read(appearance, "appCornerInner", c.app_corner_inner);
+  read(appearance, "appCornerOuter", c.app_corner_outer);
   read(section(root, "plugins"), "enabled", c.plugins_enabled);
   read(section(root, "plugins"), "repositories", c.plugin_repositories);
   read(appearance, "sdfOutlineEnabled", c.sdf_outline_enabled);
@@ -384,6 +386,8 @@ json serialize(const Config& c) {
         {"theme", c.theme},
         {"themeGtkApps", c.theme_gtk_apps},
         {"themeQtApps", c.theme_qt_apps},
+        {"appCornerInner", c.app_corner_inner},
+        {"appCornerOuter", c.app_corner_outer},
         {"sdfOutlineEnabled", c.sdf_outline_enabled},
         {"sdfOutlineWidth", c.sdf_outline_width},
         {"sdfOutlineColorRole", c.sdf_outline_color_role}}},

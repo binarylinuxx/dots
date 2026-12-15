@@ -218,7 +218,7 @@ surfaces and dark text.
 | `source` | `"wallpaper"` or `"seed"` | `seed` when `seed` is given, else `wallpaper` |
 | `seed` | `#rrggbb` | |
 | `mode` | `"dark"` or `"light"` | `dark` |
-| `scheme` | `tonal-spot`, `content`, `expressive`, `fidelity`, `fruit-salad`, `monochrome`, `neutral`, `rainbow`, `vibrant` | `tonal-spot` |
+| `scheme` | `tonal-spot`, `content`, `expressive`, `fidelity`, `fruit-salad`, `monochrome`, `neutral`, `rainbow`, `vibrant`, and blxshell's own `foggy` (soft, misty) and `dual` (two colour groups) | `tonal-spot` |
 | `contrast` | -1 to 1 | 0 |
 | `prefer` | which wallpaper colour: `saturation`, `darkness`, `lightness` | `saturation` |
 | `preset` | `generated`, `neutral` (neutral surfaces), `amoled` (black surfaces), `mono` (grey accents) | `generated` |

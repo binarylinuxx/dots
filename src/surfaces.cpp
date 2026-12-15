@@ -25,6 +25,7 @@
 #include "services.hpp"
 #include "style.hpp"
 #include "video.hpp"
+#include "material/engine.hpp"
 
 namespace blx {
 namespace {
@@ -80,33 +81,29 @@ std::string read_wallpaper_path() {
   return path;
 }
 
-// Regenerates the colour scheme from a new wallpaper, with the user's Matugen
-// config when there is one; the scheme file watcher picks up the result.
+// Regenerates the colour scheme from a new wallpaper (or the seed colour)
+// with blxshell's own engine, on its worker thread; the user's matugen
+// templates are rendered too. The scheme file watcher picks up the result.
 void generate_scheme(const std::string& source) {
-  // Matugen reads images: a video gives its first frame.
-  const std::string wallpaper = video::still(source);
-  const std::string state = home() + "/.local/state/blxshell";
-  if (config().theme_source == "colour") {
-    vw::spawn({"sh", "-c",
-               "command -v matugen >/dev/null || exit 0; mkdir -p \"$2\" && "
-               "tmp=\"$2/matugen-colours.json.$$\"; "
-               "file=\"$HOME/.config/matugen/config.toml\"; [ -f \"$file\" ] && found=1; "
-               "matugen color hex \"$1\" ${found:+-c} ${found:+\"$file\"} -m \"$3\" "
-               "-t \"$4\" --contrast \"$5\" -j hex > \"$tmp\" && "
-               "mv \"$tmp\" \"$2/matugen-colours.json\" || rm -f \"$tmp\"",
-               "sh", config().theme_seed, state, config().matugen_mode, config().scheme_type(),
-               std::format("{}", config().scheme_contrast())});
-    return;
+  const Config& c = config();
+  material::Request request;
+  request.dark = c.matugen_mode != "light";
+  request.variant = c.scheme_type();
+  request.contrast = c.scheme_contrast();
+  request.prefer = c.matugen_prefer;
+  request.output = home() + "/.local/state/blxshell/matugen-colours.json";
+  std::error_code error;
+  if (const std::string templates = home() + "/.config/matugen/config.toml"; std::filesystem::is_regular_file(templates, error))
+    request.templates = templates;
+  if (c.theme_source == "colour") {
+    request.seed = material::parse_hex(c.theme_seed);
+    if (!request.seed) return;
+  } else {
+    // A video gives its first frame.
+    request.image = video::still(source);
+    if (request.image.empty()) return;
   }
-  vw::spawn({"sh", "-c",
-             "command -v matugen >/dev/null || exit 0; mkdir -p \"$2\" && "
-             "tmp=\"$2/matugen-colours.json.$$\"; "
-             "file=\"$HOME/.config/matugen/config.toml\"; [ -f \"$file\" ] && found=1; "
-               "matugen image \"$1\" ${found:+-c} ${found:+\"$file\"} -m \"$3\" "
-             "-t \"$4\" --contrast \"$5\" --prefer \"$6\" -j hex > \"$tmp\" && "
-             "mv \"$tmp\" \"$2/matugen-colours.json\" || rm -f \"$tmp\"",
-             "sh", wallpaper, state, config().matugen_mode, config().scheme_type(),
-             std::format("{}", config().scheme_contrast()), config().matugen_prefer});
+  material::generate(std::move(request));
 }
 
 void reserve(vw::Ui& ui, std::uint32_t edge, float zone) {

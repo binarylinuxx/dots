@@ -10,6 +10,9 @@
 #include <qpa/qplatformthemeplugin.h>
 
 #include <QApplication>
+#include <QEvent>
+#include <QMenu>
+#include <QWidget>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
@@ -119,8 +122,24 @@ class Theme final : public QObject, public QGenericUnixTheme {
     applied_ = stylesheet_;
   }
 
+  // Popups (menus, combo box lists, tooltips) get no window corners of
+  // their own: frameless and translucent, the stylesheet's rounding shows.
+  bool eventFilter(QObject* object, QEvent* event) override {
+    if (event->type() == QEvent::Polish && !applied_.isEmpty()) {
+      auto* widget = qobject_cast<QWidget*>(object);
+      if (widget != nullptr && widget->isWindow() && !widget->testAttribute(Qt::WA_TranslucentBackground) &&
+          (qobject_cast<QMenu*>(widget) != nullptr || widget->inherits("QComboBoxPrivateContainer") ||
+           widget->inherits("QTipLabel"))) {
+        widget->setAttribute(Qt::WA_TranslucentBackground);
+        widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+      }
+    }
+    return QObject::eventFilter(object, event);
+  }
+
   void start() {
     apply_stylesheet();
+    QCoreApplication::instance()->installEventFilter(this);
     QDir().mkpath(folder());
     // The shell replaces the files by renaming, so the folder is watched.
     watcher_ = new QFileSystemWatcher({folder()}, this);

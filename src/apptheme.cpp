@@ -1,10 +1,12 @@
 #include "apptheme.hpp"
 
+#include <vw/image.hpp>
 #include <vw/process.hpp>
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -223,34 +225,41 @@ std::string gtk_colours(const Colours& c) {
   return css;
 }
 
+// Shapes in tokens (see shaped()): lone elements outer all round; grouped
+// ones inner, with the group's first and last rounding their outer ends.
 constexpr const char* shapes_common = R"(
-button { border-radius: 9999px; }
-.linked:not(.vertical) > button,
-.linked:not(.vertical) > menubutton > button,
-.linked:not(.vertical) > dropdown > button,
-.linked:not(.vertical) > combobox > box > button { border-radius: 8px; }
-.linked:not(.vertical) > button:first-child,
-.linked:not(.vertical) > :first-child > button,
-.linked:not(.vertical) > :first-child > box > button { border-top-left-radius: 9999px; border-bottom-left-radius: 9999px; }
-.linked:not(.vertical) > button:last-child,
-.linked:not(.vertical) > :last-child > button,
-.linked:not(.vertical) > :last-child > box > button { border-top-right-radius: 9999px; border-bottom-right-radius: 9999px; }
+button { border-radius: {r:O}; }
 button.suggested-action { background-color: @accent_bg_color; color: @accent_fg_color; }
 button.destructive-action { background-color: @destructive_bg_color; color: @destructive_fg_color; }
 
+.linked:not(.vertical) > button, .linked:not(.vertical) > menubutton > button,
+.linked:not(.vertical) > dropdown > button, .linked:not(.vertical) > combobox > box > button,
+.linked:not(.vertical) > entry, .linked:not(.vertical) > spinbutton,
+.linked.vertical > button, .linked.vertical > menubutton > button, .linked.vertical > entry { border-radius: {r:I}; }
+.linked:not(.vertical) > button:first-child, .linked:not(.vertical) > :first-child > button,
+.linked:not(.vertical) > :first-child > box > button, .linked:not(.vertical) > entry:first-child,
+.linked:not(.vertical) > spinbutton:first-child { border-radius: {r:O:left}; }
+.linked:not(.vertical) > button:last-child, .linked:not(.vertical) > :last-child > button,
+.linked:not(.vertical) > :last-child > box > button, .linked:not(.vertical) > entry:last-child,
+.linked:not(.vertical) > spinbutton:last-child { border-radius: {r:O:right}; }
+.linked.vertical > button:first-child, .linked.vertical > :first-child > button,
+.linked.vertical > entry:first-child { border-radius: {r:O:top}; }
+.linked.vertical > button:last-child, .linked.vertical > :last-child > button,
+.linked.vertical > entry:last-child { border-radius: {r:O:bottom}; }
+.linked > button:only-child, .linked > :only-child > button, .linked > entry:only-child { border-radius: {r:O}; }
+
 entry, spinbutton:not(.vertical) {
-  border-radius: 4px 4px 0 0;
+  border-radius: {r:O};
   background-color: @m3_field;
-  box-shadow: inset 0 -1px @m3_outline;
+  box-shadow: none;
   outline: none;
 }
-entry:focus-within, entry:focus, spinbutton:focus-within { box-shadow: inset 0 -2px @accent_bg_color; }
-entry.search, searchbar entry, .search entry { border-radius: 9999px; box-shadow: none; }
+entry:focus-within, entry:focus, spinbutton:focus-within { box-shadow: inset 0 0 0 2px @accent_bg_color; }
 
-check, checkbutton check { border-radius: 2px; }
+check, checkbutton check { border-radius: {r:I}; }
 radio, checkbutton radio { border-radius: 9999px; }
 
-tooltip, tooltip.background { border-radius: 4px; background-color: @m3_inverse_surface; box-shadow: none; }
+tooltip, tooltip.background { border-radius: {r:I}; background-color: @m3_inverse_surface; box-shadow: none; }
 tooltip label { color: @m3_inverse_text; }
 
 scrollbar slider { border-radius: 9999px; }
@@ -259,10 +268,18 @@ scale trough, scale highlight, scale fill { border-radius: 9999px; }
 
 headerbar { box-shadow: none; border: none; }
 
-.navigation-sidebar > row, placessidebar row, stacksidebar row { border-radius: 9999px; }
+.navigation-sidebar > row, placessidebar row, stacksidebar row { border-radius: {r:I}; }
+.navigation-sidebar > row:first-child, placessidebar row:first-child, stacksidebar row:first-child { border-radius: {r:O:top}; }
+.navigation-sidebar > row:last-child, placessidebar row:last-child, stacksidebar row:last-child { border-radius: {r:O:bottom}; }
+.navigation-sidebar > row:only-child, placessidebar row:only-child, stacksidebar row:only-child { border-radius: {r:O}; }
 .navigation-sidebar > row:selected, placessidebar row:selected, stacksidebar row:selected {
   background-color: @m3_secondary_container; color: @window_fg_color;
 }
+
+notebook > header tab { border-radius: {r:I}; margin: 0 1px; }
+notebook > header.top tab:first-child, notebook > header.bottom tab:first-child { border-radius: {r:O:left}; }
+notebook > header.top tab:last-child, notebook > header.bottom tab:last-child { border-radius: {r:O:right}; }
+notebook > header tab:only-child { border-radius: {r:O}; }
 )";
 
 constexpr const char* shapes_gtk4 = R"(
@@ -277,24 +294,22 @@ switch > slider {
 }
 switch:checked > slider { min-width: 24px; min-height: 24px; margin: 4px 1px; background-color: @accent_fg_color; }
 
-popover > contents, popover.menu > contents { border-radius: 16px; }
-popover.menu modelbutton, popover modelbutton { border-radius: 12px; }
+popover > contents, popover.menu > contents { border-radius: {r:O}; }
+popover.menu modelbutton, popover modelbutton { border-radius: {r:I}; }
 
 window.dialog, window.messagedialog, dialog-host > dialog.floating sheet, dialog.floating sheet,
-window.dialog.message { border-radius: 28px; }
-dialog.bottom sheet { border-top-left-radius: 28px; border-top-right-radius: 28px; }
+window.dialog.message { border-radius: {r:O1.4}; }
+dialog.bottom sheet { border-radius: {r:O1.4:top}; }
 
-.card { border-radius: 12px; box-shadow: none; }
+.card { border-radius: {r:O}; box-shadow: none; }
 
 list.boxed-list, list.boxed-list-separate { background-color: transparent; box-shadow: none; border: none; }
 list.boxed-list > row, list.boxed-list-separate > row {
-  background-color: @card_bg_color; border-radius: 4px; margin-bottom: 2px; border: none; box-shadow: none;
+  background-color: @card_bg_color; border-radius: {r:I}; margin-bottom: 2px; border: none; box-shadow: none;
 }
-list.boxed-list > row:first-child, list.boxed-list-separate > row:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
-list.boxed-list > row:last-child, list.boxed-list-separate > row:last-child {
-  border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; margin-bottom: 0;
-}
-list.boxed-list > row:only-child { border-radius: 20px; }
+list.boxed-list > row:first-child, list.boxed-list-separate > row:first-child { border-radius: {r:O:top}; }
+list.boxed-list > row:last-child, list.boxed-list-separate > row:last-child { border-radius: {r:O:bottom}; margin-bottom: 0; }
+list.boxed-list > row:only-child, list.boxed-list-separate > row:only-child { border-radius: {r:O}; }
 
 scale > trough { min-height: 12px; }
 scale > trough > slider {
@@ -309,12 +324,12 @@ switch:checked { background-color: @accent_bg_color; box-shadow: none; }
 switch slider { border-radius: 9999px; background-color: @m3_outline; box-shadow: none; border: 4px solid transparent; background-clip: padding-box; }
 switch:checked slider { background-color: @accent_fg_color; border-width: 2px; }
 
-menu, .menu, .context-menu, popover, popover.background { border-radius: 16px; }
-menu menuitem, popover modelbutton { border-radius: 12px; }
+menu, .menu, .context-menu, popover, popover.background { border-radius: {r:O}; }
+menu menuitem, popover modelbutton { border-radius: {r:I}; }
 
-window.dialog, messagedialog, .csd.dialog decoration { border-radius: 28px; }
+window.dialog, messagedialog, .csd.dialog decoration { border-radius: {r:O1.4}; }
 
-.card, frame > border { border-radius: 12px; box-shadow: none; }
+.card, frame > border { border-radius: {r:O}; box-shadow: none; }
 )";
 
 // GTK 3's built-in Adwaita draws in literal colours, not named ones: these
@@ -387,9 +402,77 @@ separator { background-color: @m3_outline_variant; }
 frame > border, .frame { border-color: @borders; }
 )";
 
+// Expands the shape tokens. Within a group (linked buttons, a boxed list,
+// tabs) every corner is the inner radius and only the group's ends are
+// outer; a lone element is outer all round.
+//   {r:T[:side]}  CSS's four radii; T is I (inner) or O (outer), optionally
+//                 scaled (O1.4); a side (top, bottom, left, right) makes only
+//                 that side T and the rest inner.
+//   {c:T}         one radius.
+//   {q:T[:side][:MAX]}  Qt's four corner properties, each at most MAX (Qt
+//                 draws radii past half a widget's height wrongly; GTK
+//                 scales them down itself).
+std::string shaped(std::string text) {
+  const Config& config_ = config();
+  const float inner = std::clamp(config_.app_corner_inner, 0.0F, 24.0F);
+  const float outer = std::clamp(config_.app_corner_outer, 0.0F, 48.0F);
+  const auto px = [](float v) { return std::format("{}px", std::lround(v)); };
+  for (std::size_t at = text.find('{'); at != std::string::npos; at = text.find('{', at + 1)) {
+    const std::size_t close = text.find('}', at);
+    if (close == std::string::npos || close - at < 4 || text[at + 2] != ':') continue;
+    const char kind = text[at + 1];
+    if (kind != 'r' && kind != 'c' && kind != 'q') continue;
+    std::vector<std::string> parts;
+    for (std::size_t from = at + 3;;) {
+      const std::size_t colon = text.find(':', from);
+      if (colon == std::string::npos || colon > close) {
+        parts.push_back(text.substr(from, close - from));
+        break;
+      }
+      parts.push_back(text.substr(from, colon - from));
+      from = colon + 1;
+    }
+    if (parts[0].empty() || (parts[0][0] != 'I' && parts[0][0] != 'O')) continue;
+    float factor = 1;
+    if (parts[0].size() > 1) {
+      try {
+        factor = std::stof(parts[0].substr(1));
+      } catch (const std::exception&) {
+        continue;
+      }
+    }
+    const float tier = (parts[0][0] == 'I' ? inner : outer) * factor;
+    std::array<float, 4> r{tier, tier, tier, tier};  // top-left, top-right, bottom-right, bottom-left
+    std::optional<float> most;
+    for (std::size_t i = 1; i < parts.size(); ++i) {
+      const std::string& option = parts[i];
+      if (option == "top") r = {tier, tier, inner, inner};
+      else if (option == "bottom") r = {inner, inner, tier, tier};
+      else if (option == "left") r = {tier, inner, inner, tier};
+      else if (option == "right") r = {inner, tier, tier, inner};
+      else
+        try {
+          most = std::stof(option);
+        } catch (const std::exception&) {
+        }
+    }
+    if (most)
+      for (float& v : r) v = std::min(v, *most);
+    std::string value;
+    if (kind == 'c') value = px(r[0]);
+    else if (kind == 'r') value = px(r[0]) + " " + px(r[1]) + " " + px(r[2]) + " " + px(r[3]);
+    else
+      value = std::format("border-top-left-radius: {}; border-top-right-radius: {}; border-bottom-right-radius: {}; "
+                          "border-bottom-left-radius: {};",
+                          px(r[0]), px(r[1]), px(r[2]), px(r[3]));
+    text.replace(at, close + 1 - at, value);
+  }
+  return text;
+}
+
 std::string gtk_css(const Colours& c) {
   return "/* Written by blxshell from its colours (Settings → Theme → GTK apps); changes are overwritten. */\n\n" +
-         gtk_colours(c) + shapes_common + shapes_gtk4;
+         gtk_colours(c) + shaped(std::string(shapes_common) + shapes_gtk4);
 }
 
 // The whole GTK 3 theme: GTK's own Adwaita underneath, then the shell's.
@@ -397,7 +480,7 @@ std::string gtk3_theme(const Colours& c) {
   return std::format("/* blxshell's GTK 3 theme, written from its colours (Settings → Theme → GTK apps); changes are "
                      "overwritten. */\n\n@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained{}.css\");\n\n",
                      dark() ? "-dark" : "") +
-         gtk_colours(c) + widgets_gtk3 + shapes_common + shapes_gtk3;
+         gtk_colours(c) + widgets_gtk3 + shaped(std::string(shapes_common) + shapes_gtk3);
 }
 
 constexpr const char* index_theme = R"([Desktop Entry]
@@ -548,72 +631,194 @@ std::string qt_palette_line(const Colours& c, bool disabled, int count) {
   return line;
 }
 
+// A stroked polyline (points on a 24-unit grid, round caps and joins) as a
+// 32 px PNG: Qt reads PNG without plugins, unlike SVG.
+void write_mark(const fs::path& path, std::vector<std::array<float, 2>> points, vw::Color colour) {
+  constexpr int size = 32;
+  constexpr float scale = size / 24.0F;
+  constexpr float half_width = 1.6F * scale;
+  for (auto& p : points) p = {p[0] * scale, p[1] * scale};
+  auto pixels = std::make_shared<std::vector<std::uint32_t>>(static_cast<std::size_t>(size * size));
+  const auto byte = [](float v) { return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0F, 1.0F) * 255)); };
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) {
+      const float px = static_cast<float>(x) + 0.5F;
+      const float py = static_cast<float>(y) + 0.5F;
+      float nearest = 1e9F;
+      for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+        const auto& a = points[i];
+        const auto& b = points[i + 1];
+        const float dx = b[0] - a[0], dy = b[1] - a[1];
+        const float t = std::clamp(((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy), 0.0F, 1.0F);
+        nearest = std::min(nearest, std::hypot(px - (a[0] + t * dx), py - (a[1] + t * dy)));
+      }
+      const float coverage = std::clamp(half_width - nearest + 0.5F, 0.0F, 1.0F);
+      (*pixels)[static_cast<std::size_t>(y * size + x)] =
+          byte(colour[0]) | byte(colour[1]) << 8 | byte(colour[2]) << 16 | byte(coverage) << 24;
+    }
+  std::error_code error;
+  fs::create_directories(path.parent_path(), error);
+  vw::save_png({size, size, pixels, {}}, path);
+}
+
 std::string qt_stylesheet(const Colours& c) {
+  // {q:...} are corners (see shaped()): lone widgets outer, items inside
+  // menus and lists inner, tabs a group; MAX keeps them within half the
+  // widget's height. Popups are made translucent by the platform theme so
+  // their corners show.
   std::string qss = R"(/* Written by blxshell from its colours (Settings → Theme → Qt apps); changes are overwritten. */
 
-QPushButton, QToolButton[popupMode="1"] {
-  border-radius: 18px; padding: 8px 20px; min-height: 20px;
+* { outline: none; }
+
+QPushButton {
+  {q:O:18} padding: 8px 20px; min-height: 20px;
   background-color: @secondary_container; color: @text; border: none;
 }
 QPushButton:hover { background-color: @secondary_container_hover; }
 QPushButton:pressed { background-color: @secondary_container_pressed; }
 QPushButton:default { background-color: @primary; color: @on_primary; }
+QPushButton:default:hover { background-color: @primary_hover; }
 QPushButton:disabled { background-color: @disabled_container; color: @disabled_text; }
 QPushButton:flat { background-color: transparent; color: @primary; }
-QToolButton { border-radius: 18px; padding: 6px; border: none; background: transparent; }
-QToolButton:hover { background-color: @hover; }
-QToolButton:checked { background-color: @secondary_container; }
+QPushButton:flat:hover { background-color: @hover; }
+QPushButton::menu-indicator { subcontrol-position: right center; right: 10px; }
 
-QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit {
-  border: none; border-bottom: 1px solid @outline;
-  border-top-left-radius: 4px; border-top-right-radius: 4px;
-  background-color: @field; color: @text; padding: 6px 10px;
+QToolButton { {q:O:14} padding: 6px; border: none; background: transparent; color: @text; }
+QToolButton:hover { background-color: @hover; }
+QToolButton:pressed { background-color: @pressed; }
+QToolButton:checked { background-color: @secondary_container; }
+QToolButton[popupMode="1"] { padding-right: 18px; }
+QToolButton::menu-button { border: none; width: 16px; }
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit, QKeySequenceEdit {
+  {q:O:16} border: 2px solid transparent;
+  background-color: @field; color: @text; padding: 5px 10px; min-height: 22px;
   selection-background-color: @primary; selection-color: @on_primary;
 }
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-bottom: 2px solid @primary; }
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover { background-color: @field_hover; }
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus {
+  border: 2px solid @primary;
+}
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: @disabled_text; }
+QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit { padding-left: 12px; padding-right: 30px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+  subcontrol-origin: border; width: 26px; border: none; background: transparent;
+}
+QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 3px 4px 0 0; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin: 0 4px 3px 0; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background-color: @hover; border-radius: 6px; }
+QAbstractSpinBox::up-arrow { image: url(@up_image); width: 10px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(@down_image); width: 10px; height: 10px; }
+QTextEdit, QPlainTextEdit {
+  {q:O} border: 2px solid transparent; background-color: @field; color: @text; padding: 4px;
+  selection-background-color: @primary; selection-color: @on_primary;
+}
+QTextEdit:focus, QPlainTextEdit:focus { border: 2px solid @primary; }
+
 QComboBox {
-  border: none; border-radius: 18px; padding: 6px 16px; min-height: 22px;
+  {q:O:17} border: none; padding: 6px 16px; min-height: 22px;
   background-color: @secondary_container; color: @text;
 }
-QComboBox::drop-down { border: none; width: 24px; }
+QComboBox:hover { background-color: @secondary_container_hover; }
+QComboBox:editable { background-color: @field; }
+QComboBox::drop-down { border: none; width: 32px; subcontrol-position: center right; }
+QComboBox::down-arrow { image: url(@down_image); width: 12px; height: 12px; }
 QComboBox QAbstractItemView {
-  background-color: @container; border-radius: 12px; padding: 6px; border: none;
+  {q:O} background-color: @container; padding: 6px; border: none; outline: none;
   selection-background-color: @secondary_container; selection-color: @text;
 }
+QComboBox QAbstractItemView::item { {q:I} min-height: 32px; padding: 0 12px; }
+QComboBox QAbstractItemView::item:hover { background-color: @hover; }
+QComboBox QAbstractItemView::item:selected { background-color: @secondary_container; color: @text; }
 
-QMenu { background-color: @container; border: none; padding: 8px 6px; }
-QMenu::item { padding: 8px 24px 8px 14px; border-radius: 12px; }
+QMenu { {q:O} background-color: @container; border: none; padding: 8px 6px; }
+QMenu::item { {q:I} padding: 9px 28px 9px 14px; background: transparent; }
 QMenu::item:selected { background-color: @secondary_container; color: @text; }
-QMenu::separator { height: 8px; background: transparent; }
+QMenu::item:disabled { color: @disabled_text; }
+QMenu::separator { height: 1px; background: @outline_variant; margin: 6px 12px; }
+QMenu::icon { padding-left: 10px; }
+QMenuBar { background: transparent; border: none; }
+QMenuBar::item { {q:O:14} padding: 6px 12px; background: transparent; }
+QMenuBar::item:selected { background-color: @hover; }
 
-QToolTip { background-color: @text; color: @surface; border: none; border-radius: 4px; padding: 4px 8px; }
+QToolTip { {q:I} background-color: @text; color: @surface; border: none; padding: 6px 10px; }
 
-QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
-QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
-QScrollBar::handle { background: @outline_variant; border-radius: 3px; min-height: 32px; min-width: 32px; }
+QCheckBox, QRadioButton { spacing: 10px; color: @text; }
+QCheckBox::indicator, QTreeView::indicator, QListView::indicator, QTableView::indicator {
+  {q:I:6} width: 16px; height: 16px; border: 2px solid @outline; background: transparent;
+}
+QCheckBox::indicator:hover { border-color: @text; }
+QCheckBox::indicator:checked, QTreeView::indicator:checked, QListView::indicator:checked, QTableView::indicator:checked {
+  border-color: @primary; background-color: @primary; image: url(@check_image);
+}
+QCheckBox::indicator:indeterminate { border-color: @primary; background-color: @primary; image: url(@dash_image); }
+QCheckBox::indicator:disabled { border-color: @disabled_text; }
+QRadioButton::indicator { width: 16px; height: 16px; border: 2px solid @outline; border-radius: 10px; background: transparent; }
+QRadioButton::indicator:hover { border-color: @text; }
+QRadioButton::indicator:checked {
+  border-color: @primary;
+  background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 @primary, stop:0.5 @primary, stop:0.56 transparent, stop:1 transparent);
+}
+
+QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
+QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
+QScrollBar::handle { background: @outline_variant; border-radius: 4px; min-height: 36px; min-width: 36px; margin: 2px; }
 QScrollBar::handle:hover { background: @outline; }
+QScrollBar::handle:pressed { background: @primary; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }
 
 QProgressBar { border: none; border-radius: 4px; background-color: @field; max-height: 8px; text-align: center; color: transparent; }
 QProgressBar::chunk { border-radius: 4px; background-color: @primary; }
 
-QSlider::groove:horizontal { height: 12px; border-radius: 6px; background: @field; }
-QSlider::sub-page:horizontal { border-radius: 6px; background: @primary; }
-QSlider::handle:horizontal { width: 4px; margin: -10px 4px; border-radius: 2px; background: @primary; }
+QSlider::groove:horizontal { height: 6px; border-radius: 3px; background: @field; }
+QSlider::sub-page:horizontal { border-radius: 3px; background: @primary; }
+QSlider::handle:horizontal { width: 18px; height: 18px; margin: -6px 0; border-radius: 9px; background: @primary; }
+QSlider::groove:vertical { width: 6px; border-radius: 3px; background: @field; }
+QSlider::add-page:vertical { border-radius: 3px; background: @primary; }
+QSlider::handle:vertical { width: 18px; height: 18px; margin: 0 -6px; border-radius: 9px; background: @primary; }
 
-QTabBar::tab { padding: 8px 18px; border: none; border-radius: 18px; background: transparent; color: @text_muted; margin: 2px; }
+QTabWidget::pane { {q:O} border: none; background-color: @container_low; top: -1px; }
+QTabBar::tab { {q:I} padding: 8px 18px; border: none; background: @field; color: @text_muted; margin: 2px 1px; }
+QTabBar::tab:first { {q:O:16:left} }
+QTabBar::tab:last { {q:O:16:right} }
+QTabBar::tab:only-one { {q:O:16} }
+QTabBar::tab:hover { background: @field_hover; color: @text; }
 QTabBar::tab:selected { background: @secondary_container; color: @text; }
 
-QGroupBox { border: none; border-radius: 12px; background-color: @container; margin-top: 18px; padding: 12px; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; color: @text_muted; }
-QHeaderView::section { background-color: @surface; color: @text_muted; border: none; padding: 6px; }
-QTreeView, QListView, QTableView { border: none; background-color: @surface; alternate-background-color: @container_low; }
-QTreeView::item:selected, QListView::item:selected { background-color: @secondary_container; color: @text; border-radius: 12px; }
+QGroupBox { {q:O} border: none; background-color: @container; margin-top: 22px; padding: 14px 12px 12px 12px; }
+QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 4px; color: @text_muted; }
+QFrame[frameShape="1"], QFrame[frameShape="2"] { {q:O} border: 1px solid @outline_variant; }
+QAbstractScrollArea { border: none; }
+
+QHeaderView { background: transparent; border: none; }
+QHeaderView::section { background-color: transparent; color: @text_muted; border: none; padding: 6px 10px; }
+QTreeView, QListView, QTableView, QColumnView {
+  {q:O} border: none; background-color: @surface; alternate-background-color: @container_low;
+  selection-background-color: @secondary_container; selection-color: @text;
+}
+QTreeView::item, QListView::item { {q:I} padding: 4px 6px; }
+QTreeView::item:hover, QListView::item:hover { background-color: @hover; }
+QTreeView::item:selected, QListView::item:selected { background-color: @secondary_container; color: @text; }
+QTableView { gridline-color: @outline_variant; }
+
+QStatusBar { background: transparent; color: @text_muted; }
+QStatusBar::item { border: none; }
+QToolBar { background: transparent; border: none; spacing: 4px; padding: 4px; }
+QSplitter::handle { background: transparent; }
+QDockWidget::title { padding: 6px; background: transparent; }
 )";
+  qss = shaped(qss);
   const std::vector<std::pair<std::string, std::string>> tokens{
       {"@secondary_container_pressed", hex(mix(c.secondary_container, c.text, 0.16F))},
       {"@secondary_container_hover", hex(mix(c.secondary_container, c.text, 0.08F))},
       {"@secondary_container", hex(c.secondary_container)},
+      {"@primary_hover", hex(mix(c.primary, c.primary_text, 0.08F))},
+      {"@field_hover", hex(mix(c.surface_container_highest, c.text, 0.05F))},
+      {"@pressed", rgba(c.text, 0.14F)},
+      {"@check_image", (qt_dir() / "check.png").string()},
+      {"@dash_image", (qt_dir() / "dash.png").string()},
+      {"@down_image", (qt_dir() / "down.png").string()},
+      {"@up_image", (qt_dir() / "up.png").string()},
       {"@disabled_container", rgba(c.text, 0.12F)},
       {"@disabled_text", rgba(c.text, 0.38F)},
       {"@outline_variant", hex(c.outline_variant)},
@@ -761,6 +966,11 @@ void apply_qt(const Colours& c, json& state) {
   if (!files.is_object()) files = json::object();
   qt["applied"] = true;
   put(qt_dir() / "theme.conf", qt_theme_conf(c));
+  // The marks the stylesheet points at, before the stylesheet.
+  write_mark(qt_dir() / "check.png", {{5, 12.5F}, {9.5F, 17}, {19, 7.5F}}, c.primary_text);
+  write_mark(qt_dir() / "dash.png", {{6, 12}, {18, 12}}, c.primary_text);
+  write_mark(qt_dir() / "down.png", {{6.5F, 9.5F}, {12, 15}, {17.5F, 9.5F}}, c.text_muted);
+  write_mark(qt_dir() / "up.png", {{6.5F, 14.5F}, {12, 9}, {17.5F, 14.5F}}, c.text_muted);
   put(qt_dir() / "style.qss", qt_stylesheet(c));
   // Before its own theme, blxshell went through qt5ct and qt6ct: give them back.
   for (const char* name : {"qt6ct", "qt5ct"}) {
@@ -781,6 +991,7 @@ void undo_qt(json& state) {
   if (qt.contains("files") && qt["files"].is_object()) restore(qt["files"]);
   remove_file(qt_dir() / "theme.conf");
   remove_file(qt_dir() / "style.qss");
+  for (const char* mark : {"check.png", "dash.png", "down.png", "up.png"}) remove_file(qt_dir() / mark);
   qt_environment(false);
   qt = json::object();
 }

@@ -11,7 +11,6 @@ license=(BSD-3-Clause)
 depends=(vw-git blxshell-fonts ffmpeg)
 makedepends=(clang cmake git ninja shaderc)
 optdepends=(
-  'matugen: colours from the wallpaper'
   'networkmanager: network module'
   'bluez: Bluetooth module'
   'upower: battery module'

@@ -36,7 +36,6 @@ BuildRequires:  pkgconfig(libavutil)
 BuildRequires:  pkgconfig(libswscale)
 
 Requires:       blxshell-fonts
-Recommends:     matugen
 Recommends:     NetworkManager
 Recommends:     bluez
 Recommends:     upower

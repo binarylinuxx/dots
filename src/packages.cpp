@@ -251,9 +251,9 @@ void parse_colours(Manifest& m, const json& colours) {
   if (colours.contains("seed")) check_colour(m, "colours.seed", colours["seed"]);
   if (r.get("mode", text) && text != "dark" && text != "light") m.errors.push_back("colours.mode must be \"dark\" or \"light\"");
   static constexpr std::array schemes{"tonal-spot", "content", "expressive", "fidelity", "fruit-salad",
-                                     "monochrome", "neutral", "rainbow", "vibrant"};
+                                     "monochrome", "neutral", "rainbow", "vibrant", "foggy", "dual"};
   if (r.get("scheme", text) && std::ranges::find(schemes, text) == schemes.end())
-    m.errors.push_back(std::format("colours.scheme \"{}\" is not a matugen scheme", text));
+    m.errors.push_back(std::format("colours.scheme \"{}\" is not a known scheme", text));
   if (r.get("prefer", text) && text != "saturation" && text != "darkness" && text != "lightness")
     m.errors.push_back("colours.prefer must be saturation, darkness or lightness");
   if (r.get("preset", text) && text != "generated" && text != "neutral" && text != "amoled" && text != "mono")

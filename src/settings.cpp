@@ -71,7 +71,7 @@ struct Row {
   float step = 1;
   int decimals = 0;
   std::string unit;
-  // Applied only on release: changing it is expensive (it runs matugen).
+  // Applied only on release: changing it regenerates the colour scheme.
   bool on_release = false;
   // Choices.
   std::vector<Option> options;
@@ -152,7 +152,8 @@ const std::vector<Page>& pages() {
         choice("Palette style", &Config::matugen_scheme,
                {{"scheme-tonal-spot", "Tonal"}, {"scheme-content", "Content"}, {"scheme-expressive", "Expressive"},
                 {"scheme-fidelity", "Fidelity"}, {"scheme-fruit-salad", "Fruit salad"}, {"scheme-monochrome", "Mono"},
-                {"scheme-neutral", "Neutral"}, {"scheme-rainbow", "Rainbow"}, {"scheme-vibrant", "Vibrant"}}),
+                {"scheme-neutral", "Neutral"}, {"scheme-rainbow", "Rainbow"}, {"scheme-vibrant", "Vibrant"},
+                {"scheme-foggy", "Foggy"}, {"scheme-dual", "Dual"}}),
         choice("Colour from wallpaper", &Config::matugen_prefer,
                {{"saturation", "Most vivid"}, {"darkness", "Darkest"}, {"lightness", "Lightest"}}),
         [] {
@@ -165,6 +166,8 @@ const std::vector<Page>& pages() {
         header("Apps"),
         toggle("GTK apps", "blxshell's own GTK theme: these colours, with Material 3 shapes", &Config::theme_gtk_apps),
         toggle("Qt apps", "blxshell's own Qt 6 theme and KDE's colours, with Material 3 shapes", &Config::theme_qt_apps),
+        slider("Inner corners", &Config::app_corner_inner, 0, 16, 1, "px"),
+        slider("Outer corners", &Config::app_corner_outer, 0, 40, 1, "px"),
         header("Images"),
         slider("Icon tint", &Config::icon_tint, 0, 1, 0.05F, "%"),
         slider("Album art tint", &Config::art_tint, 0, 1, 0.05F, "%"),

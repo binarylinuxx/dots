@@ -248,6 +248,11 @@ struct Config {
   // (apptheme.hpp).
   bool theme_gtk_apps = false;
   bool theme_qt_apps = false;
+  // GTK and Qt apps' corners, px: the inner radius every corner shared
+  // within a group gets, and the outer one at a group's ends (and all round
+  // a lone element).
+  float app_corner_inner = 4;
+  float app_corner_outer = 20;
   // Plugin ids that run. Installed plugins stay off until listed.
   std::vector<std::string> plugins_enabled;
   // Extra package repositories, after the official ones: "owner/name" on

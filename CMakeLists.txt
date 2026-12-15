@@ -64,6 +64,11 @@ add_library(blxshell-core STATIC
   src/style.cpp
   src/surfaces.cpp
   src/system.cpp
+  src/material/color.cpp
+  src/material/engine.cpp
+  src/material/jpeg.cpp
+  src/material/quantize.cpp
+  src/material/scheme.cpp
   src/video.cpp
   src/widgets.cpp)
 # .blx packages are zstd-compressed tar archives.

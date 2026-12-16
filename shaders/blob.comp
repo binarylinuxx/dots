@@ -229,13 +229,12 @@ void main() {
   if (mode == UNION) {
     float d = merged(point, k);
     float fill = coverage(d);
-    // Shadow of the final shape, nudged down: its edge softened evenly to
-    // both sides, so it fades in from under the surface with no step.
+    // Shadow of the final shape, cast outward on every side: all of its
+    // falloff lies on the screen past the surface's edge, none under it.
     float shadow_alpha = rectangle.shader_params.y;
     if (shadow_alpha > 0.0 && fill < 1.0) {
-      float soft = max(rectangle.shader_params.x * 0.5, 1.0);
-      float shifted = merged(point - vec2(0.0, soft * 0.2), k);
-      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), 1.0 - smoothstep(-soft, soft, shifted));
+      float reach = max(rectangle.shader_params.x, 1.0);
+      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), 1.0 - smoothstep(0.0, reach, d));
     }
     float width = word(4u);
     if (width > 0.0) {

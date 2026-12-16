@@ -64,6 +64,15 @@ float smin(float a, float b, float k) {
   return max(k, min(a, b)) - length(max(vec2(k) - vec2(a, b), 0.0));
 }
 
+// erfc to within 1.5e-7 (Abramowitz and Stegun 7.1.26), for any x.
+float erfc_approx(float x) {
+  float z = abs(x);
+  float t = 1.0 / (1.0 + 0.3275911 * z);
+  float y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  float r = y * exp(-z * z);
+  return x >= 0.0 ? r : 2.0 - r;
+}
+
 float coverage(float distance) { return 1.0 - smoothstep(-0.5, 0.5, distance); }
 
 
@@ -229,12 +238,14 @@ void main() {
   if (mode == UNION) {
     float d = merged(point, k);
     float fill = coverage(d);
-    // Shadow of the final shape, cast outward on every side: all of its
-    // falloff lies on the screen past the surface's edge, none under it.
+    // Shadow: the final shape blurred by a Gaussian (sigma = blur / 2, as a
+    // CSS blur radius), seen only past the surface. Half strength at the
+    // edge, then a tail that thins out instead of stopping, so it has no
+    // visible end on light or dark colours alike.
     float shadow_alpha = rectangle.shader_params.y;
     if (shadow_alpha > 0.0 && fill < 1.0) {
-      float reach = max(rectangle.shader_params.x, 1.0);
-      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), 1.0 - smoothstep(0.0, reach, d));
+      float sigma = max(rectangle.shader_params.x * 0.5, 0.5);
+      blend(destination, vec4(0.0, 0.0, 0.0, shadow_alpha), 0.5 * erfc_approx(d / (sigma * 1.41421356)));
     }
     float width = word(4u);
     if (width > 0.0) {

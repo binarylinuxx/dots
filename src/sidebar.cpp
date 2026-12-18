@@ -266,7 +266,7 @@ void draw_group(vw::Ui& ui, const notify::Group& group, float x, float y, float 
   const Colours& c = colours();
   UiState& state = ui_state();
   const bool open = group_open(group);
-  const bool critical = std::ranges::any_of(group.entries, [](const auto& e) { return e.urgency > 1; });
+  const bool critical = std::ranges::any_of(group.entries, [](const auto& e) { return e.urgency == vw::notifications::Urgency::critical; });
   const float height = shown_group_height(group, card_width);
   UiState::Swipe& swipe_state = state.group_swipe[group.key];
   const float swipe = swipe_offset("sidebar.swipe." + group.key, swipe_state, card_width);
@@ -370,7 +370,7 @@ void draw_group(vw::Ui& ui, const notify::Group& group, float x, float y, float 
       };
       const vw::Widget entry_widget = draw::capture(ui, column_width, h, [&] {
       ui.rectangle({.width = column_width, .height = h, .radius = 14,
-                    .color = entry.urgency > 1 ? c.secondary_container : c.surface_container_highest,
+                    .color = entry.urgency == vw::notifications::Urgency::critical ? c.secondary_container : c.surface_container_highest,
                     .place = {.x = ex, .y = entry_y, .clip = clip},
                     .input = std::move(entry_input)});
       const std::string time = relative_time(entry.timestamp);
@@ -626,7 +626,7 @@ void draw_media(vw::Ui& ui, float x, float y, float w, float h) {
   draw::rect(ui, x, y, w, h, utility_radius_large, c.surface_container);
   const auto player = vw::mpris::active();
   if (!player || h < media_height - 1) return;
-  const bool playing = player->playback_status == "Playing";
+  const bool playing = player->playback_status == vw::mpris::PlaybackStatus::playing;
 
   constexpr float padding = 12;
   constexpr float thumbnail = media_height - padding * 2;
@@ -984,7 +984,7 @@ bool apply_edge_swipes(const std::vector<vw::zwwm::EdgeSwipe>& swipes) {
   bool changed = false;
   for (const auto& swipe : swipes) {
     if (state.locked) break;
-    if (swipe.edge == vw::zwwm::right) {
+    if (swipe.edge == vw::zwwm::Edge::right) {
       if (swipe.phase == Phase::began) {
         ui.drag_start_reveal = clamp01(ui.shown_reveal);
         ui.drag_start_stack = clamp01(ui.shown_stack);
@@ -1005,7 +1005,7 @@ bool apply_edge_swipes(const std::vector<vw::zwwm::EdgeSwipe>& swipes) {
         state.sidebar_reveal = state.stack_reveal = open ? 1 : 0;
       }
       changed = true;
-    } else if (swipe.edge == vw::zwwm::bottom && swipe.phase == Phase::ended && !swipe.cancelled &&
+    } else if (swipe.edge == vw::zwwm::Edge::bottom && swipe.phase == Phase::ended && !swipe.cancelled &&
                !state.launcher_open && (swipe.distance > 80 || swipe.velocity > 500)) {
       state.launcher_open = true;
       changed = true;

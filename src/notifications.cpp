@@ -147,7 +147,7 @@ void draw_notifications(vw::Ui& ui, const Panel& panel) {
     if (it->y + it->height > clip_bottom + 1 || x >= panel.box.x + panel.box.width) continue;
     const float visible_width = std::min(width, panel.box.x + panel.box.width - x);
     if (visible_width < 8 || x < 0) continue;
-    const bool critical = newest.urgency > 1;
+    const bool critical = newest.urgency == vw::notifications::Urgency::critical;
     const vw::Clip clip{.x = panel.box.x, .y = clip_top, .width = panel.box.width,
                         .height = std::max(1.0F, clip_bottom - clip_top)};
 

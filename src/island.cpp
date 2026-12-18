@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <utility>
 
 #include "config.hpp"
 #include "draw.hpp"
@@ -37,7 +38,7 @@ Panel island_panel(const Screen& screen, bool suppressed) {
   const auto player = vw::mpris::active();
   // announce() on availability, title, artist, art and playback changes.
   const std::string signature = player ? player->title + '\x1f' + player->artist + '\x1f' + player->art_url + '\x1f' +
-                                             player->playback_status
+                                             std::to_string(std::to_underlying(player->playback_status))
                                        : std::string();
   if (signature != state.seen) {
     state.seen = signature;
@@ -81,7 +82,7 @@ void draw_island(vw::Ui& ui, const Panel& panel) {
   const auto player = vw::mpris::active();
   if (!player) return;
   const bool expanded = state.pinned || state.hovered;
-  const bool playing = player->playback_status == "Playing";
+  const bool playing = player->playback_status == vw::mpris::PlaybackStatus::playing;
   const float art = expanded ? 76 : 32;
   const float art_x = box.x + 5;
   const float art_y = box.y + (box.height - art) / 2;

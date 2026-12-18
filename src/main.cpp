@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
   try {
     if (vw::zwwm::available()) {
       try {
-        vw::zwwm::watch_edge_swipes(vw::zwwm::right | vw::zwwm::bottom);
+        vw::zwwm::watch_edge_swipes(vw::zwwm::Edge::right | vw::zwwm::Edge::bottom);
       } catch (const std::exception&) {}  // an older zwwm without edge swipes
       app.on_event(vw::zwwm::event_fd(), counted("zwwm", [] {
         // zwwm streams events many times a second; only tag changes and

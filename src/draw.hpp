@@ -24,7 +24,7 @@ struct TextStyle {
   const char* family = font::utility;
   float max_width = 0;
   int max_lines = 1;
-  std::string align = "start";
+  vw::TextAlign align = vw::TextAlign::start;
   bool scaled = true;  // follows the font scale setting
 };
 

@@ -12,7 +12,6 @@ include(GNUInstallDirs)
 # build it alongside (the dev shell does this).
 set(VW_SOURCE_DIR "$ENV{VW_SOURCE_DIR}" CACHE PATH "vw source checkout to build instead of find_package(vw)")
 if(VW_SOURCE_DIR)
-  set(VW_WITH_LUA OFF CACHE BOOL "" FORCE)
   # Facet's interpreter runs plugins' views (libvw-facet, vw::facet).
   set(VW_WITH_FACET ON CACHE BOOL "" FORCE)
   set(VW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

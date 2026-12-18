@@ -312,7 +312,7 @@ void draw_media_at(vw::Ui& ui, float x, float y, float k, float alpha, bool samp
     draw::rect(ui, x + padding, y + padding, art_size, art_size, 24 * k, with_alpha(c.primary_container, alpha));
     draw::glyph(ui, "music_note", x + padding + art_size / 2, y + height / 2, 32 * k, with_alpha(c.primary, alpha));
   }
-  const bool playing = live && player->playback_status == "Playing";
+  const bool playing = live && player->playback_status == vw::mpris::PlaybackStatus::playing;
   const float play_size = 56 * k;
   const float play_x = x + width - padding - 4 * k - play_size;
   const float play_y = y + (height - play_size) / 2;

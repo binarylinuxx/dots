@@ -76,7 +76,7 @@ void draw_share(vw::Ui& ui, const Panel& panel) {
   if (devices.empty() && running) {
     draw::text(ui, "No nearby devices yet\nTap refresh after opening LocalSend on your phone", list_x, list_y + 46,
                {.size = 10, .color = c.text_muted, .family = font::display, .max_width = list_width, .max_lines = 2,
-                .align = "center"});
+                .align = vw::TextAlign::center});
   } else {
     ui.listview({.id = "share-devices", .width = list_width, .height = 126, .item_height = 48, .gap = 5,
                  .count = devices.size(),

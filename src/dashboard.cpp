@@ -125,7 +125,7 @@ Player player() {
   if (const auto active = vw::mpris::active()) {
     result.available = true;
     result.data = *active;
-    result.playing = active->playback_status == "Playing";
+    result.playing = active->playback_status == vw::mpris::PlaybackStatus::playing;
   }
   return result;
 }
@@ -311,7 +311,7 @@ void media_card(vw::Ui& ui, float x, float y) {
   ty += 112 + 8;
   draw::text(ui, p.available ? (m.title.empty() ? "Untitled track" : m.title) : "No active player", ix, ty,
              {.size = 17, .color = c.text, .weight = vw::weight::black, .family = font::display, .max_width = iw,
-              .align = "center"});
+              .align = vw::TextAlign::center});
   ty += 22 + 8;
   std::string detail = "Start a compatible player to bring this space to life.";
   if (p.available) {
@@ -319,7 +319,7 @@ void media_card(vw::Ui& ui, float x, float y) {
     if (!m.album.empty()) detail += "  /  " + m.album;
   }
   draw::text(ui, detail, ix, ty, {.size = 12, .color = c.text_muted, .family = font::display, .max_width = iw,
-                                  .max_lines = p.available ? 1 : 2, .align = "center"});
+                                  .max_lines = p.available ? 1 : 2, .align = vw::TextAlign::center});
 
   // From the bottom: waiting label, transport, times, slider.
   float by = y + height - 14;
@@ -522,7 +522,7 @@ void media_page(vw::Ui& ui, float x, float y) {
       const auto widget = ui.text({.text = lyrics->synced[index].text, .font = font::utility, .size = current ? 17.0F : 12.0F,
                                    .weight = current ? vw::weight::black : vw::weight::medium,
                                    .color = with_alpha(current ? c.primary : c.text_muted, alpha),
-                                   .max_width = vwid - 8, .max_lines = 2, .align = "center",
+                                   .max_width = vwid - 8, .max_lines = 2, .align = vw::TextAlign::center,
                                    .place = {.x = vx + 4, .y = ly, .clip = clip}});
       ui.move(widget, 0, (42 - widget.height) / 2);
       ui.hit_area({.width = vwid, .height = 42, .place = {.x = vx, .y = ly, .clip = clip},
@@ -563,7 +563,7 @@ void media_page(vw::Ui& ui, float x, float y) {
     draw::text(ui, !error.empty() ? error : p.available ? "Lyrics will appear here" : "Start a player to load lyrics",
                lx + 16, y + 132, {.size = 11, .color = error.empty() ? c.text_muted : c.error,
                                   .weight = vw::weight::semibold, .family = font::utility, .max_width = lw - 32,
-                                  .align = "center"});
+                                  .align = vw::TextAlign::center});
   }
   if (p.playing) vw::request_animation_continuation();
 }

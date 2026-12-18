@@ -122,7 +122,7 @@ Reply run(std::vector<std::string> args) {
     else if (arg == "next") done = vw::mpris::next();
     else if (arg == "previous") done = vw::mpris::previous();
     else if (arg == "pause" || arg == "pauseAll")
-      done = !player || player->playback_status != "Playing" || vw::mpris::play_pause();
+      done = !player || player->playback_status != vw::mpris::PlaybackStatus::playing || vw::mpris::play_pause();
     else return error("media [play-pause|pause|next|previous]");
     return done ? Reply{"ok\n", false} : error("no player can do that");
   }

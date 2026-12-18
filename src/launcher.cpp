@@ -945,7 +945,7 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
     } catch (const std::exception&) {
     }
     ui.text({.text = wallpaper.name, .font = font::display, .size = 11 + 2 * place.grow,
-             .color = place.grow > 0.5F ? c.text : c.text_muted, .max_width = image_width, .align = "center",
+             .color = place.grow > 0.5F ? c.text : c.text_muted, .max_width = image_width, .align = vw::TextAlign::center,
              .place = {.x = left, .y = image_bottom + 8}});
   }
   carousel_previews().visible(std::move(requested));

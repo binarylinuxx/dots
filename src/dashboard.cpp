@@ -688,12 +688,24 @@ void draw_dashboard(vw::Ui& ui, const Panel& panel) {
   const float tx = box.x + (box.width - tabs) / 2;
   const float ty = box.y + 14;
   draw::rect(ui, tx, ty, tabs, 44, 22, c.surface_container_high);
+  float pill_x = tx + 4, pill_w = 0;
+  for (int index = 0; index < 4; ++index) {
+    const float dw = tab_width(destinations[index]);
+    if (index == state.dashboard_page) {
+      pill_w = dw;
+      break;
+    }
+    pill_x += dw + 2;
+  }
+  // The selection pill glides between tabs, kept relative to the moving panel.
+  pill_x = tx + static_cast<float>(vw::animate("dashboard.pill.x", pill_x - tx, motion::glide()));
+  pill_w = static_cast<float>(vw::animate("dashboard.pill.width", pill_w, motion::glide()));
+  draw::rect(ui, pill_x, ty + 4, pill_w, 36, 18, c.primary_container);
   float dx = tx + 4;
   for (int index = 0; index < 4; ++index) {
     const Destination& destination = destinations[index];
     const float dw = tab_width(destination);
     const bool selected = state.dashboard_page == index;
-    if (selected) draw::rect(ui, dx, ty + 4, dw, 36, 18, c.primary_container);
     draw::glyph(ui, destination.icon, dx + 22, ty + 22, 18, selected ? c.primary : c.text_muted);
     draw::text_middle(ui, destination.label, dx + 38, ty + 22, label(selected ? c.text : c.text_muted));
     draw::state_layer(ui, dx, ty + 4, dw, 36, 18, selected ? c.primary : c.text,
@@ -702,17 +714,30 @@ void draw_dashboard(vw::Ui& ui, const Panel& panel) {
     dx += dw + 2;
   }
 
-  const Size target = dashboard_size(state.dashboard_page);
-  if (std::abs(box.width - target.width) > 6 || std::abs(box.height - target.height) > 6) return;
+  // The page stays drawn while the panel springs, clipped to it, and a new
+  // tab fades in once instead of popping in when the size settles.
+  static int shown_page = -1;
+  static int switches = 0;
+  if (state.dashboard_page != shown_page) {
+    if (shown_page >= 0) ++switches;
+    shown_page = state.dashboard_page;
+  }
+  const float behind = switches - static_cast<float>(vw::animate("dashboard.switch", switches, motion::emphasized()));
+  const float fade = std::clamp(1 - behind, 0.0F, 1.0F);
   const Size page = page_size(state.dashboard_page);
   const float x = box.x + 24;
   const float y = box.y + content_top;
+  const vw::Widget first = ui.hit_area({.width = 1, .height = 1, .place = {.x = x, .y = y}});
   switch (state.dashboard_page) {
     case 1: performance(ui, x, y); break;
     case 2: media_page(ui, x, y); break;
     case 3: weather_page(ui, x, y, page.width); break;
     default: overview(ui, x, y); break;
   }
+  const vw::Widget last = ui.hit_area({.width = 1, .height = 1, .place = {.x = x, .y = y}});
+  const vw::Widget content{first.begin, last.end, box.width, box.height};
+  ui.clip(content, {box.x, box.y, box.width, box.height, frame_radius});
+  if (fade < 1) ui.fade(content, fade);
 }
 
 }  // namespace blx

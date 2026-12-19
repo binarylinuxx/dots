@@ -75,11 +75,11 @@ Panel notifications_panel(const Screen& screen) {
   for (std::size_t index = 0; index < groups.size(); ++index) {
     const float height = static_cast<float>(vw::animate(
         "notification.height." + groups[index].key, card_target_height(groups[index]),
-        {.duration = 0.18, .easing = vw::Easing::out_cubic}));
+        motion::glide()));
     content += height + (index > 0 ? spacing : 0);
   }
   const float target = groups.empty() ? 0 : content + 20;
-  const float height = static_cast<float>(vw::animate("notifications.height", target, motion::bounce()));
+  const float height = static_cast<float>(vw::animate("notifications.height", target, motion::settle(target == 0)));
   if (height < 1) {
     stack_hovered() = false;
     return {};
@@ -103,7 +103,7 @@ void draw_notifications(vw::Ui& ui, const Panel& panel) {
   const bool expanded = stack_hovered();
   const float spacing = static_cast<float>(vw::animate(
       "notifications.spacing", expanded ? expanded_spacing : collapsed_spacing,
-      {.duration = 0.28, .easing = vw::Easing::out_cubic}));
+      motion::glide()));
   const float stack_x = panel.box.x + 10;
   const float stack_width = panel.box.width - 10;
   const float clip_top = panel.box.y + 10;
@@ -121,7 +121,7 @@ void draw_notifications(vw::Ui& ui, const Panel& panel) {
   for (std::size_t index = 0; index < groups.size(); ++index) {
     const float height = static_cast<float>(vw::animate(
         "notification.height." + groups[index].key, card_target_height(groups[index]),
-        {.duration = 0.18, .easing = vw::Easing::out_cubic}));
+        motion::glide()));
     placed.push_back({&groups[index], y, height, index});
     y += height + spacing;
   }
@@ -133,12 +133,11 @@ void draw_notifications(vw::Ui& ui, const Panel& panel) {
     const float index = static_cast<float>(it->index);
     const float width = static_cast<float>(vw::animate(
         "notification.width." + group.key, stack_width - (expanded ? 0 : index * 6),
-        {.duration = 0.28, .easing = vw::Easing::out_cubic}));
+        motion::glide()));
     // Slide in from the right edge the first time a group appears.
     const float entry = static_cast<float>(vw::animate(
         "notification.entry." + group.key, 0,
-        {.duration = 0.24, .initial = static_cast<double>(stack_width),
-         .easing = vw::Easing::out_cubic}));
+        [&] { auto o = motion::reveal(true); o.initial = stack_width; return o; }()));
     const float swipe = state.dragging
                             ? state.swipe
                             : static_cast<float>(vw::animate("notification.swipe." + group.key,

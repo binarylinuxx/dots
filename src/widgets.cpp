@@ -193,7 +193,7 @@ std::string css(vw::Color color) {
 void circular_progress(vw::Ui& ui, const std::string& id, float x, float y, float size,
                        const CircularOptions& o) {
   const double progress = unit(vw::animate("circular." + id, unit(o.value),
-                                           {.duration = 0.42, .easing = vw::Easing::out_cubic}));
+                                           motion::glide()));
   const double threshold = unit(o.critical_threshold);
   const double normal = std::min(progress, threshold);
   const double critical = std::max(0.0, progress - threshold);
@@ -298,7 +298,7 @@ void toggle_switch(vw::Ui& ui, const std::string& id, float x, float y, const Sw
   float amount = 0;
   if (o.style == SwitchStyle::quick) {
     amount = static_cast<float>(vw::animate("switch." + id, o.on ? 1 : 0,
-                                            {.duration = 0.35 / props::animation_speed, .easing = vw::Easing::out_back}));
+                                            motion::pop()));
     const float tint = static_cast<float>(unit(amount));
     draw::rect(ui, x, y, w, h, h / 2, mix(c.surface_container_highest, c.primary, tint));
     const float thumb = h - 4;

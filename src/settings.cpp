@@ -669,7 +669,7 @@ void draw_chips(vw::Ui& ui, const Row& row, float width, const std::string& curr
     const float x = 20 + static_cast<float>(column) * (cell + gap);
     const float y = 54 + static_cast<float>(line) * (chip_height + gap);
     const float amount = std::clamp(static_cast<float>(vw::animate(std::format("settings.chip.{}.{}", row.label, index),
-                                                                   selected ? 1 : 0, {.duration = 0.3, .easing = vw::Easing::out_back})), 0.0F, 1.2F);
+                                                                   selected ? 1 : 0, motion::pop())), 0.0F, 1.3F);
     const float tint = std::min(amount, 1.0F);
     const auto corner = [amount](bool outer) {
       const float resting = outer ? 22.0F : inner_radius;
@@ -1122,7 +1122,7 @@ void draw_tab(vw::Ui& ui, std::size_t item, float width) {
   const bool last = item + 1 == items.size() || items[item + 1] < 0;
   const bool active = index == selected_page();
   const float amount = std::clamp(static_cast<float>(vw::animate(std::format("settings.tab.{}", index), active ? 1 : 0,
-                                                                 {.duration = 0.32, .easing = vw::Easing::out_back})), 0.0F, 1.2F);
+                                                                 motion::pop())), 0.0F, 1.3F);
   const float tint = std::min(amount, 1.0F);
   const auto corner = [amount](bool outer) {
     const float resting = outer ? outer_radius : inner_radius;

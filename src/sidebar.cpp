@@ -87,7 +87,7 @@ UiState& ui_state() {
 // duration keeps the tween on it, so release continues from there), else
 // springs.
 float follow(const char* id, float target, bool dragging) {
-  vw::AnimationOptions options = motion::bounce();
+  vw::AnimationOptions options = motion::settle(target < 0.001F);
   if (dragging) options.duration = 0;
   return static_cast<float>(vw::animate(id, target, options));
 }
@@ -155,12 +155,12 @@ Layout layout(const Screen& screen) {
   Layout l;
   l.x = screen.width - frame_thickness - width + popout_frame_overlap;
   l.recorder_height = static_cast<float>(vw::animate(
-      "sidebar.recorder", recorder_target(), {.duration = 0.5, .easing = vw::Easing::out_back}));
+      "sidebar.recorder", recorder_target(), motion::bounce()));
   l.keep_height = static_cast<float>(vw::animate(
-      "sidebar.keep", keep_awake_target(), {.duration = 0.5, .easing = vw::Easing::out_back}));
+      "sidebar.keep", keep_awake_target(), motion::bounce()));
   l.media_block = static_cast<float>(vw::animate(
       "sidebar.media", config().sidebar_show_media && vw::mpris::active() ? media_height + utility_medium : 0,
-      {.duration = 0.5, .easing = vw::Easing::out_back}));
+      motion::bounce()));
   l.stack_height = l.media_block + toggles_height() + l.recorder_height + l.keep_height + utility_medium * 2 +
                    utility_large + utility_extra_small;
   l.stack_y = screen.height - bar_height - l.stack_height - 2;
@@ -195,8 +195,8 @@ float swipe_offset(const std::string& id, const UiState::Swipe& swipe, float wid
   if (swipe.dragging) return static_cast<float>(vw::animate(id, swipe.offset, {.duration = 0}));
   if (swipe.leaving != 0)
     return static_cast<float>(vw::animate(id, static_cast<float>(swipe.leaving) * (width + 24),
-                                          {.duration = 0.22, .easing = vw::Easing::out_cubic}));
-  return static_cast<float>(vw::animate(id, 0, {.duration = 0.35, .easing = vw::Easing::out_back}));
+                                          motion::quick()));
+  return static_cast<float>(vw::animate(id, 0, motion::pop()));
 }
 
 // Sidebar.qml fades a card with its swipe, never below a quarter while held.
@@ -258,7 +258,7 @@ float shown_group_height(const notify::Group& group, float card_width) {
                     std::abs(swipe_offset("sidebar.swipe." + group.key, swipe, card_width)) >= card_width;
   const float target = gone ? 0 : group_height(group, card_width);
   return static_cast<float>(vw::animate("sidebar.group.h." + group.key, target,
-                                        {.duration = 0.4, .initial = 0, .easing = vw::Easing::out_cubic}));
+                                        [] { auto o = motion::bounce(); o.initial = 0; return o; }()));
 }
 
 void draw_group(vw::Ui& ui, const notify::Group& group, float x, float y, float card_width,
@@ -339,7 +339,7 @@ void draw_group(vw::Ui& ui, const notify::Group& group, float x, float y, float 
     if (!open && shown >= 3) break;
     const float h = static_cast<float>(vw::animate(std::format("sidebar.entry.h.{}", entry.id),
                                                    entry_height(entry, open, column_width),
-                                                   {.duration = 0.3, .easing = vw::Easing::out_cubic}));
+                                                   motion::glide()));
     const std::string body = notify::plain(entry.body);
     if (!open) {
       const float summary_width = body.empty() ? column_width
@@ -483,7 +483,7 @@ void draw_centre(vw::Ui& ui, const Panel& panel, float slide) {
 void draw_tile(vw::Ui& ui, const std::string& key, float x, float y, float width, const std::string& glyph, bool active,
                const std::string& label, const std::string& detail, std::function<void()> run) {
   const Colours& c = colours();
-  const float on = static_cast<float>(vw::animate("toggle." + key, active ? 1 : 0, {.duration = 0.35, .easing = vw::Easing::out_back}));
+  const float on = static_cast<float>(vw::animate("toggle." + key, active ? 1 : 0, motion::pop()));
   const float tint = clamp01(on);
   const float radius = std::max(0.0F, tile_height / 2 + (tile_height * config().sidebar_tile_radius - tile_height / 2) * on);
   const vw::Color content = mix(c.text, c.primary_text, tint);
@@ -645,7 +645,7 @@ void draw_media(vw::Ui& ui, float x, float y, float w, float h) {
   const float play_x = x + w - padding - play_width;
   const float play_y = y + padding - 2;
   const float play_radius = std::max(0.0F, static_cast<float>(vw::animate(
-      "sidebar.media.play", playing ? 12 : play_height / 2, {.duration = 0.35, .easing = vw::Easing::out_back})));
+      "sidebar.media.play", playing ? 12 : play_height / 2, motion::pop())));
   draw::rect(ui, play_x, play_y, play_width, play_height, play_radius, c.primary);
   draw::glyph(ui, playing ? "pause" : "play_arrow", play_x + play_width / 2, play_y + play_height / 2, 24, c.primary_text);
   draw::state_layer(ui, play_x, play_y, play_width, play_height, play_radius, c.primary_text,
@@ -737,7 +737,7 @@ void draw_recorder(vw::Ui& ui, float x, float y, float w, float h) {
     constexpr float outer = button_height / 2;
     constexpr float inner = 4;
     const float menu_inner = static_cast<float>(
-        vw::animate("recorder.split", state.menu_open ? outer : inner, {.duration = 0.25, .easing = vw::Easing::out_cubic}));
+        vw::animate("recorder.split", state.menu_open ? outer : inner, motion::pop()));
     const draw::Corners leading{outer, inner, inner, outer};
     const draw::Corners trailing{menu_inner, outer, outer, menu_inner};
     const float bx = x + w - 16 - 38 - 2 - 108;
@@ -914,7 +914,7 @@ Sidebar sidebar_panels(const Screen& screen) {
 
   const float menu_reveal = static_cast<float>(vw::animate(
       "recorder.menu", ui_state().menu_open && !recorder::running() ? 1 : 0,
-      {.duration = 0.2, .easing = vw::Easing::out_cubic}));
+      motion::reveal(ui_state().menu_open && !recorder::running())));
   if (menu_reveal > 0.01F) {
     // Where draw_recorder puts the card (counted up from the toggles).
     const float recorder_y =

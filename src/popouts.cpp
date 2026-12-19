@@ -22,8 +22,6 @@
 namespace blx {
 namespace {
 
-const vw::AnimationOptions quick{.duration = 0.18, .easing = vw::Easing::out_cubic};
-const vw::AnimationOptions bounce{.duration = 0.46, .easing = vw::Easing::out_back};
 
 // --- Power menu --------------------------------------------------------------
 
@@ -247,7 +245,7 @@ void status_content(vw::Ui& ui, const std::string& kind, float x, float y) {
     const float py = y + height - 10 - 40;
     draw::rect(ui, px, py, 118, 40, 20, c.surface_container);
     const float pill_x = px + 3 + 38.0F * static_cast<float>(vw::animate("status.profile", active,
-                                                        {.duration = 0.22, .easing = vw::Easing::out_cubic}));
+                                                        motion::glide()));
     draw::rect(ui, pill_x, py + 3, 35, 34, 17, c.primary);
     constexpr std::pair<const char*, const char*> profiles[] = {
         {"power-saver", "energy_savings_leaf"}, {"balanced", "balance"}, {"performance", "rocket_launch"}};
@@ -270,8 +268,8 @@ Panel power_panel(const Screen& screen) {
   Shell& state = shell();
   const bool open = state.power_pinned || state.power_hovered;
   // PowerMenu.qml: reveal and slideOffset over 180 ms OutCubic.
-  const float reveal = static_cast<float>(vw::animate("power.reveal", open ? 1 : 0, quick));
-  const float slide = static_cast<float>(vw::animate("power.slide", open ? 0 : 32, quick));
+  const float reveal = static_cast<float>(vw::animate("power.reveal", open ? 1 : 0, motion::reveal(open)));
+  const float slide = static_cast<float>(vw::animate("power.slide", open ? 0 : 32, motion::reveal(false)));
   if (reveal < 0.002F) {
     state.power_hovered = false;
     hovered_power_action() = -1;
@@ -308,7 +306,7 @@ void draw_power(vw::Ui& ui, const Panel& panel) {
     // Hover rounds the button into a pill (180 ms OutCubic).
     const float side = button - 4;
     const float radius = static_cast<float>(vw::animate(std::format("power.radius.{}", index),
-                                                        hovered ? std::min(width - 4, side) / 2 : 20, quick));
+                                                        hovered ? std::min(width - 4, side) / 2 : 20, motion::pop()));
     ui.rectangle({.width = width - 4, .height = side, .radius = radius,
                   .color = hovered ? c.surface_container_high : c.surface_container,
                   .place = {.x = x + 2, .y = y + 2},
@@ -337,7 +335,7 @@ Panel status_panel(const Screen& screen) {
     if (kind == "wifi") net::scan();
   }
   const float reveal = static_cast<float>(vw::animate("status.reveal", kind.empty() ? 0 : 1,
-                                                      {.duration = 0.18, .easing = vw::Easing::out_cubic}));
+                                                      motion::reveal(!kind.empty())));
   if (status.pending()) vw::request_animation_continuation();
   if (reveal < 0.002F || displayed.empty()) {
     displayed.clear();
@@ -346,7 +344,7 @@ Panel status_panel(const Screen& screen) {
   const float width = static_cast<float>(vw::animate("status.width", status_width(displayed), motion::bounce()));
   const float height = static_cast<float>(vw::animate("status.height", status_height(displayed), motion::bounce()));
   const float slide = static_cast<float>(vw::animate("status.slide", kind.empty() ? 18 : 0,
-                                                     {.duration = 0.18, .easing = vw::Easing::out_cubic}));
+                                                     motion::reveal(false)));
   // Rises from the bar over its icon, growing out of the icon's centre; the
   // bottom corners stay behind the bar.
   const float shown_width = width * reveal;
@@ -395,7 +393,7 @@ Panel tray_panel(const Screen& screen) {
   static std::string displayed;
   if (!id.empty()) displayed = id;
   const float reveal = static_cast<float>(vw::animate(
-      "tray.reveal", id.empty() ? 0 : 1, {.duration = 0.28, .easing = vw::Easing::out_cubic}));
+      "tray.reveal", id.empty() ? 0 : 1, motion::reveal(!id.empty())));
   if (tray.pending()) vw::request_animation_continuation();
   if (reveal < 0.002F || displayed.empty()) {
     displayed.clear();
@@ -404,7 +402,7 @@ Panel tray_panel(const Screen& screen) {
   const auto entries = vw::tray::menu(displayed);
   if (entries.empty()) return {};
   constexpr float width = 190;
-  const float height = static_cast<float>(vw::animate("tray.height", tray_menu_height(entries), bounce));
+  const float height = static_cast<float>(vw::animate("tray.height", tray_menu_height(entries), motion::bounce()));
   // Rises from the bar over its icon.
   const float x = std::clamp(tray.anchor - width / 2, props::frame_thickness + 4,
                              std::max(props::frame_thickness + 4, screen.width - props::frame_thickness - 4 - width));
@@ -485,11 +483,13 @@ Panel audio_panel(const Screen& screen, const Panel& power, float edge) {
   if (automatic || tugged) vw::request_animation_continuation();
   const bool open = automatic || tugged || state.audio_hovered;
   // While dragged it tracks the pointer exactly, and release carries on from there.
-  vw::AnimationOptions options = motion::quick();
-  if (state.audio_dragging) options.duration = 0;
   const float target = state.audio_dragging ? state.audio_tug : open ? 1 : 0;
+  vw::AnimationOptions options = motion::reveal(target > 0.5F);
+  if (state.audio_dragging) options.duration = 0;
   const float reveal = static_cast<float>(vw::animate("audio.reveal", target, options));
-  const float slide = static_cast<float>(vw::animate("audio.slide", 32 * (1 - target), options));
+  vw::AnimationOptions glide = motion::reveal(false);
+  if (state.audio_dragging) glide.duration = 0;
+  const float slide = static_cast<float>(vw::animate("audio.slide", 32 * (1 - target), glide));
   state.audio_shown = reveal;
   if (reveal < 0.002F) {
     state.audio_hovered = false;

@@ -3,6 +3,7 @@
 #include <vw/animation.hpp>
 #include <vw/ui.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -85,15 +86,38 @@ vw::Color with_alpha(vw::Color color, float alpha);
 // A colour role by its QML name ("primary", "surfaceContainer", ...).
 vw::Color role_colour(const std::string& role);
 
-// Motion tokens (Properties.qml).
+// Motion tokens (Properties.qml). Springy uses underdamped springs that
+// overshoot and settle; zeta is the damping ratio.
 namespace motion {
-// motionBoundedBounce: a fast arrival that settles without overshooting
-// its end points.
+inline vw::AnimationOptions spring(double stiffness, double zeta) {
+  const double k = stiffness * props::animation_speed * props::animation_speed;
+  return {.duration = 1, .easing = vw::Easing::spring, .stiffness = k, .damping = 2 * zeta * std::sqrt(k)};
+}
+inline bool springy() { return props::motion_style == 0; }
+// Panels growing, shrinking and sliding.
 inline vw::AnimationOptions bounce() {
   if (props::motion_style == 1) return {.duration = 0.4 / props::animation_speed, .easing = vw::Easing::in_out_cubic};
   if (props::motion_style == 2) return {.duration = 0.2 / props::animation_speed, .easing = vw::Easing::out_quint};
-  return {.duration = 0.46 / props::animation_speed, .easing = vw::Easing::bezier, .bezier = {0.15, 0.65, 0.3, 1.0}};
+  return spring(230, 0.5);
 }
+// Small things: toggles, chips, radii, knobs.
+inline vw::AnimationOptions pop() {
+  if (!springy()) return {.duration = 0.3 / props::animation_speed, .easing = vw::Easing::out_back};
+  return spring(420, 0.38);
+}
+// Indicators and lists moving to a new place.
+inline vw::AnimationOptions glide() {
+  if (!springy()) return {.duration = 0.28 / props::animation_speed, .easing = vw::Easing::out_cubic};
+  return spring(320, 0.62);
+}
+// Arriving overshoots; leaving never does, so nothing flickers back.
+inline vw::AnimationOptions reveal(bool open) {
+  if (!springy()) return {.duration = 0.24 / props::animation_speed, .easing = vw::Easing::out_cubic};
+  if (open) return spring(300, 0.55);
+  return spring(300, 1.0);
+}
+// Shrinking to nothing settles without undershoot.
+inline vw::AnimationOptions settle(bool closing) { return closing && springy() ? spring(230, 1.0) : bounce(); }
 inline vw::AnimationOptions quick() { return {.duration = 0.18 / props::animation_speed, .easing = vw::Easing::out_cubic}; }
 inline vw::AnimationOptions standard() { return {.duration = 0.22 / props::animation_speed, .easing = vw::Easing::out_cubic}; }
 inline vw::AnimationOptions emphasized() { return {.duration = 0.28 / props::animation_speed, .easing = vw::Easing::out_cubic}; }

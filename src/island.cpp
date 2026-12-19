@@ -49,7 +49,7 @@ Panel island_panel(const Screen& screen, bool suppressed) {
   if (!state.hovered && player && Clock::now() < state.announced_until) vw::request_animation_continuation();
   const bool expanded = player && (state.pinned || state.hovered);
   const bool shown = !suppressed && (announced || expanded);
-  const float reveal = static_cast<float>(vw::animate("island.reveal", shown ? 1 : 0, motion::quick()));
+  const float reveal = static_cast<float>(vw::animate("island.reveal", shown ? 1 : 0, motion::reveal(shown)));
   if (reveal < 0.01F) {
     state.hovered = false;
     return {};

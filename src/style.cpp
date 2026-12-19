@@ -342,7 +342,7 @@ vw::Color role_colour(const std::string& role) {
 }
 
 vw::Color with_alpha(vw::Color color, float alpha) {
-  color[3] = alpha;
+  color[3] = std::clamp(alpha, 0.0F, 1.0F);
   return color;
 }
 

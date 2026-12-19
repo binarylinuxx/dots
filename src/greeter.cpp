@@ -350,7 +350,7 @@ void draw_sheet(vw::Ui& ui, float width, float height, float reveal, float shake
   const float go_x = field_x + field_width - go - 8;
   const float go_y = cursor + (field_height - go) / 2;
   const float go_radius = std::max(0.0F, static_cast<float>(vw::animate("greeter.go", ready ? 14 : go / 2,
-                                                                        {.duration = 0.3, .easing = vw::Easing::out_back})));
+                                                                        motion::pop())));
   draw::rect(ui, go_x, go_y, go, go, go_radius, ready ? c.primary : c.surface_container_high);
   draw::glyph(ui, "arrow_forward", go_x + go / 2, cursor + field_height / 2, 22, ready ? c.primary_text : c.text_muted);
   draw::state_layer(ui, go_x, go_y, go, go, go_radius, c.primary_text,

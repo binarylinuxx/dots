@@ -512,7 +512,7 @@ void media_page(vw::Ui& ui, float x, float y) {
   if (lyrics && !lyrics->synced.empty()) {
     const int active = std::max(0, lyrics::line_at(*lyrics, m.position));
     const float column_y = static_cast<float>(vw::animate(
-        "lyrics.offset", vh / 2 - (static_cast<float>(active) + 0.5F) * 42, {.duration = 0.3, .easing = vw::Easing::out_cubic}));
+        "lyrics.offset", vh / 2 - (static_cast<float>(active) + 0.5F) * 42, motion::glide()));
     for (std::size_t index = 0; index < lyrics->synced.size(); ++index) {
       const float ly = vy + column_y + static_cast<float>(index) * 42;
       if (ly + 42 < vy || ly > vy + vh) continue;
@@ -648,14 +648,16 @@ Panel dashboard_panel(const Screen& screen) {
   Shell& state = shell();
   // Popout.qml: offsetScale 1 -> 0 over 280 ms, OutCubic.
   const float offset = static_cast<float>(vw::animate("dashboard.offset", state.dashboard_hovered ? 0 : 1,
-                                                      {.duration = 0.28, .easing = vw::Easing::out_cubic}));
+                                                      motion::reveal(state.dashboard_hovered)));
   if (offset > 0.999F) return {};
   const Size size = dashboard_size(state.dashboard_page);
   const float width = static_cast<float>(vw::animate("dashboard.width", size.width, motion::bounce()));
   const float height = static_cast<float>(vw::animate("dashboard.height", size.height, motion::bounce()));
   Panel panel;
-  panel.reveal = 1 - offset;
-  panel.box = {(screen.width - width) / 2, (-height - 5) * offset, width, height, blob::Radii::all(frame_radius)};
+  // Overshoot stretches the bottom; the top stays on the frame.
+  panel.reveal = std::min(1.0F, 1 - offset);
+  panel.box = {(screen.width - width) / 2, (-height - 5) * std::max(offset, 0.0F), width,
+               height * (1 + std::max(-offset, 0.0F)), blob::Radii::all(frame_radius)};
   return panel;
 }
 

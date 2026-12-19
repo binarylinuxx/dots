@@ -129,7 +129,7 @@ void workspaces(vw::Ui& ui, const Screen& screen, const std::vector<system::Work
     }
     active_x += cell_width(w) + spacing;
   }
-  const vw::AnimationOptions glide{.duration = 0.3, .easing = vw::Easing::out_cubic};
+  const vw::AnimationOptions glide = motion::glide();
   const auto indicator_x = static_cast<float>(vw::animate("bar.workspace", active_x, glide));
   const auto indicator_width = static_cast<float>(vw::animate("bar.workspace.width", active_width, glide));
   draw::rect(ui, indicator_x, centre_y - indicator / 2, indicator_width, indicator, indicator / 2, c.primary);

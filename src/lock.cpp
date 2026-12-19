@@ -333,7 +333,7 @@ void draw_media_at(vw::Ui& ui, float x, float y, float k, float alpha, bool samp
                       {.on_click = [](const vw::ClickEvent&) { vw::mpris::next(); }});
   // Playing: a squircle; paused: a circle, as Android's media controls do.
   const float radius = std::max(0.0F, static_cast<float>(vw::animate("lock.play", playing ? 18 : 28,
-                                                                     {.duration = 0.35, .easing = vw::Easing::out_back}))) * k;
+                                                                     motion::pop()))) * k;
   draw::rect(ui, play_x, play_y, play_size, play_size, radius, with_alpha(c.primary, alpha));
   draw::glyph(ui, playing ? "pause" : "play_arrow", play_x + play_size / 2, play_y + play_size / 2, 28 * k,
               with_alpha(c.primary_text, alpha));
@@ -652,7 +652,7 @@ void draw_sheet(vw::Ui& ui, float width, float height, float reveal, bool failed
   const bool ready = lock_state().typed;
   const float go_x = field_x + field_width - go - 8;
   const float go_radius = std::max(0.0F, static_cast<float>(vw::animate("lock.go", ready ? 14 : go / 2,
-                                                                        {.duration = 0.3, .easing = vw::Easing::out_back})));
+                                                                        motion::pop())));
   draw::rect(ui, go_x, cursor + (field_height - go) / 2, go, go, go_radius, ready ? c.primary : c.surface_container_high);
   draw::glyph(ui, "arrow_forward", go_x + go / 2, cursor + field_height / 2, 22, ready ? c.primary_text : c.text_muted);
   cursor += field_height + 28;

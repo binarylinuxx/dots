@@ -27,8 +27,8 @@ std::string& selected_device() {
 
 Panel share_panel(const Screen& screen) {
   const bool open = shell().quick_share_open;
-  const float reveal = static_cast<float>(vw::animate("share.reveal", open ? 1 : 0, motion::quick()));
-  const float slide = static_cast<float>(vw::animate("share.slide", open ? 0 : 36, motion::quick()));
+  const float reveal = static_cast<float>(vw::animate("share.reveal", open ? 1 : 0, motion::reveal(open)));
+  const float slide = static_cast<float>(vw::animate("share.slide", open ? 0 : 36, motion::reveal(false)));
   if (reveal < 0.002F) return {};
   const float x = screen.width - props::frame_thickness - panel_width + props::popout_frame_overlap + slide;
   Panel panel;

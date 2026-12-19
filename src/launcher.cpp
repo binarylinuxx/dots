@@ -743,7 +743,7 @@ void draw_results(vw::Ui& ui, const blob::Box& box, float list_x, float list_y, 
   vw::set_scroll_offset(list_id, offset);
   if (!list.empty()) {
     const float y = static_cast<float>(vw::animate("launcher.highlight", static_cast<float>(state.selected) * stride,
-                                                   {.duration = 0.23, .easing = vw::Easing::out_cubic}));
+                                                   motion::glide()));
     ui.rectangle({.width = list_width, .height = row_height(), .radius = row_height() / 2, .color = c.primary_container,
                   .place = {.x = list_x, .y = top + y - offset,
                             .clip = vw::Clip{.x = list_x, .y = list_y, .width = list_width, .height = list_height}}});
@@ -856,7 +856,7 @@ void draw_carousel(vw::Ui& ui, float x, float y, float width, float height) {
     target = shown + delta;
   }
   const double position = vw::animate("launcher.carousel", target,
-                                      {.duration = drag.active ? 0.0 : 0.3, .easing = vw::Easing::out_cubic});
+                                      drag.active ? vw::AnimationOptions{.duration = 0} : motion::glide());
   if (!drag.active && std::abs(position - target) < 1e-3) shown = static_cast<double>(m.wallpaper_index);
 
   const float centre_x = x + width / 2;
@@ -963,7 +963,7 @@ Panel launcher_panel(const Screen& screen) {
   if (!state.launcher_open && was_open) unload();  // release wallpapers when closed
   was_open = state.launcher_open;
   const float reveal = static_cast<float>(vw::animate("launcher.reveal", state.launcher_open ? 1 : 0,
-                                                      {.duration = 0.26, .easing = vw::Easing::out_cubic}));
+                                                      motion::reveal(state.launcher_open)));
   if (!state.launcher_open && reveal < 0.002F) {
     if (!state.query.empty()) set_query("");
     state.selected = 0;
@@ -986,8 +986,11 @@ Panel launcher_panel(const Screen& screen) {
   // Sinks into the bar, and runs on behind the screen edge so its bottom
   // corners never show: it joins the bar as one surface.
   const auto sink = static_cast<float>(std::clamp(config().launcher_sink, 0, 80));
-  panel.box = {(screen.width - width) / 2, screen.height - bar_height + (sink - height) * reveal, width,
-               height + bottom_extension(reveal), {30, 30, launcher_radius, launcher_radius}};
+  // Overshoot stretches the top; the bottom stays on the bar.
+  const float rest = std::min(reveal, 1.0F);
+  const float stretch = height * std::max(reveal - 1, 0.0F);
+  panel.box = {(screen.width - width) / 2, screen.height - bar_height + (sink - height) * rest - stretch, width,
+               height + stretch + bottom_extension(rest), {30, 30, launcher_radius, launcher_radius}};
   return panel;
 }
 
@@ -996,7 +999,7 @@ void draw_launcher(vw::Ui& ui, const Panel& panel) {
   Shell& state = shell();
   const Colours& c = colours();
   const blob::Box& box = panel.box;
-  const float reveal = panel.reveal;
+  const float reveal = std::min(panel.reveal, 1.0F);
   const bool walls = showing_wallpapers();
 
   // Search surface at the bottom.
